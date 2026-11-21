@@ -1,0 +1,29 @@
+{
+  "id": "starter-chaos:gigachad",
+  "name": "GigaChad",
+  "title": "Ortalama OpenDeck Oyuncusu",
+  "quote": "\"Evet, trol desteyle ranked oynuyorum. Nereden bildin?\"",
+  "type": "unit",
+  "rarity": "epic",
+  "frame": "monochrome-gold",
+  "tags": [
+    "meme"
+  ],
+  "basePower": 7,
+  "armor": 0,
+  "provision": 9,
+  "row": "melee",
+  "keywords": [
+    "resilience"
+  ],
+  "ability": {
+    "trigger": "deploy",
+    "name": "Sarsılmaz Çene",
+    "description": "Direnç (Resilience) ile iner (sonraki tura kalır). Sahada başka bir 'meme' birimi varsa +2 Zırh kazanır.",
+    "targeting": "none"
+  },
+  "assets": {
+    "portrait": "assets/images/gigachad.svg"
+  },
+  "script": "scripts/gigachad.lua"
+}

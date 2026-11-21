@@ -1,0 +1,28 @@
+{
+  "id": "starter-chaos:propaganda-radio",
+  "name": "Propaganda Radyosu",
+  "title": "Moral Yayını",
+  "quote": "\"Her şey planlandığı gibi gidiyor yoldaşlar!\"",
+  "type": "artifact",
+  "rarity": "rare",
+  "frame": "crimson",
+  "tags": [
+    "historical",
+    "soviet"
+  ],
+  "provision": 6,
+  "row": "ranged",
+  "ability": {
+    "trigger": "order",
+    "name": "Moral Yayını",
+    "description": "Hedef müttefik birime +2 güç verir. (Zeal, Cooldown: 2)",
+    "targeting": "ally_unit",
+    "charges": 0,
+    "cooldown": 2,
+    "zeal": true
+  },
+  "assets": {
+    "portrait": "assets/images/propaganda-radio.svg"
+  },
+  "script": "scripts/propaganda-radio.lua"
+}

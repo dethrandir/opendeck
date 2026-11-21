@@ -1,0 +1,27 @@
+{
+  "id": "starter-chaos:field-medic",
+  "name": "Sahra Sıhhiyesi",
+  "title": "Cephe Doktoru",
+  "quote": "\"Biraz bantla hallederiz, kalk ayağa!\"",
+  "type": "unit",
+  "rarity": "common",
+  "frame": "emerald",
+  "tags": [
+    "historical",
+    "support"
+  ],
+  "basePower": 3,
+  "armor": 0,
+  "provision": 4,
+  "row": "ranged",
+  "ability": {
+    "trigger": "deploy",
+    "name": "İlk Yardım",
+    "description": "Hedef müttefik birime 3 tur Canlılık (Vitality) verir.",
+    "targeting": "ally_unit"
+  },
+  "assets": {
+    "portrait": "assets/images/field-medic.svg"
+  },
+  "script": "scripts/field-medic.lua"
+}

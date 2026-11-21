@@ -1,0 +1,27 @@
+{
+  "id": "starter-chaos:keyboard-warrior",
+  "name": "Klavye Şövalyesi",
+  "title": "Yorum Bölümü Generali",
+  "quote": "\"Aslında o iş öyle değil kanka...\"",
+  "type": "unit",
+  "rarity": "common",
+  "frame": "slate",
+  "tags": [
+    "meme",
+    "streamer"
+  ],
+  "basePower": 4,
+  "armor": 0,
+  "provision": 4,
+  "row": "ranged",
+  "ability": {
+    "trigger": "deploy",
+    "name": "Caps Lock Saldırısı",
+    "description": "Hedef rakip birime 1 hasar verir. Sahada 2+ 'meme' müttefik varsa 3 hasar verir.",
+    "targeting": "enemy_unit"
+  },
+  "assets": {
+    "portrait": "assets/images/keyboard-warrior.svg"
+  },
+  "script": "scripts/keyboard-warrior.lua"
+}

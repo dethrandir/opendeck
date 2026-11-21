@@ -1,0 +1,51 @@
+{
+  "id": "starter-chaos",
+  "name": "Starter Chaos",
+  "version": "1.0.0",
+  "author": "OpenDeck",
+  "description": "Tarihsel figürler, fantastik kahramanlar ve internet trollerini bir araya getiren başlangıç paketi.",
+  "emotes": [
+    {
+      "id": "starter-chaos:heheheha",
+      "name": "HEHEHEHA",
+      "image": "assets/emotes/heheheha.svg",
+      "text": "HEHEHEHA!",
+      "tone": "taunt"
+    },
+    {
+      "id": "starter-chaos:cry",
+      "name": "Ağlama",
+      "image": "assets/emotes/cry.svg",
+      "text": "Ühü ühü...",
+      "tone": "taunt"
+    },
+    {
+      "id": "starter-chaos:sus",
+      "name": "Şüpheli",
+      "image": "assets/emotes/sus.svg",
+      "text": "Hmm... şüpheli.",
+      "tone": "react"
+    },
+    {
+      "id": "starter-chaos:rip",
+      "name": "R.I.P.",
+      "image": "assets/emotes/rip.svg",
+      "text": "Geçmiş olsun!",
+      "tone": "taunt"
+    },
+    {
+      "id": "starter-chaos:gigabrain",
+      "name": "200 IQ",
+      "image": "assets/emotes/gigabrain.svg",
+      "text": "200 IQ Hamle!",
+      "tone": "hype"
+    },
+    {
+      "id": "starter-chaos:gg",
+      "name": "GG WP",
+      "image": "assets/emotes/gg.svg",
+      "text": "GG WP!",
+      "tone": "friendly"
+    }
+  ]
+}

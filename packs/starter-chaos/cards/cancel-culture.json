@@ -1,0 +1,24 @@
+{
+  "id": "starter-chaos:cancel-culture",
+  "name": "Linç Kampanyası",
+  "title": "Gündem Özel Kartı",
+  "quote": "\"2014 tweetlerin bulundu geçmiş olsun.\"",
+  "type": "special",
+  "rarity": "rare",
+  "frame": "neon-red",
+  "tags": [
+    "meme",
+    "tactic"
+  ],
+  "provision": 6,
+  "ability": {
+    "trigger": "deploy",
+    "name": "İptal Et",
+    "description": "Hedef rakip birimi Kilitler (Lock) ve 3 hasar verir.",
+    "targeting": "enemy_unit"
+  },
+  "assets": {
+    "portrait": "assets/images/cancel-culture.svg"
+  },
+  "script": "scripts/cancel-culture.lua"
+}

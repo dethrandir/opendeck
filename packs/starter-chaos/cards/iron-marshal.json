@@ -1,0 +1,26 @@
+{
+  "id": "starter-chaos:iron-marshal",
+  "name": "Demir Mareşal",
+  "title": "Tarih Cephesi Lideri",
+  "quote": "\"Disiplin, sayılardan üstündür.\"",
+  "type": "leader",
+  "rarity": "legendary",
+  "frame": "crimson-gold",
+  "tags": [
+    "historical",
+    "leader"
+  ],
+  "provisionBonus": 15,
+  "ability": {
+    "trigger": "order",
+    "name": "Demir Takviye",
+    "description": "Hedef müttefik birime +3 güç ve 2 Zırh verir. (2 Şarj)",
+    "targeting": "ally_unit",
+    "charges": 2,
+    "zeal": true
+  },
+  "assets": {
+    "portrait": "assets/images/iron-marshal.svg"
+  },
+  "script": "scripts/iron-marshal.lua"
+}

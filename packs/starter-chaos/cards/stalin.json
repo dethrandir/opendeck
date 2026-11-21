@@ -1,0 +1,27 @@
+{
+  "id": "starter-chaos:stalin",
+  "name": "Josef Stalin",
+  "title": "Çelik Adam",
+  "quote": "\"Bir adım bile geri atmak yok!\"",
+  "type": "unit",
+  "rarity": "legendary",
+  "frame": "crimson-gold",
+  "tags": [
+    "historical",
+    "soviet"
+  ],
+  "basePower": 6,
+  "armor": 2,
+  "provision": 10,
+  "row": "any",
+  "ability": {
+    "trigger": "deploy",
+    "name": "Not a Step Back",
+    "description": "Tüm müttefiklerdeki negatif etkileri temizler ve hasarlarını iyileştirir. Sahada 3+ 'historical' müttefik varsa hepsine +1 güç verir.",
+    "targeting": "none"
+  },
+  "assets": {
+    "portrait": "assets/images/stalin.svg"
+  },
+  "script": "scripts/stalin.lua"
+}

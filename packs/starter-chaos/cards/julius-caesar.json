@@ -1,0 +1,30 @@
+{
+  "id": "starter-chaos:julius-caesar",
+  "name": "Jül Sezar",
+  "title": "Roma Diktatörü",
+  "quote": "\"Veni, vidi, vici.\"",
+  "type": "unit",
+  "rarity": "epic",
+  "frame": "imperial-purple",
+  "tags": [
+    "historical",
+    "roman"
+  ],
+  "basePower": 5,
+  "armor": 1,
+  "provision": 8,
+  "row": "melee",
+  "ability": {
+    "trigger": "order",
+    "name": "Lejyon Düzeni",
+    "description": "Hedef müttefik birime +2 güç verir; hedef 'historical' ise +1 Zırh ekler. (Cooldown: 2)",
+    "targeting": "ally_unit",
+    "charges": 0,
+    "cooldown": 2,
+    "zeal": false
+  },
+  "assets": {
+    "portrait": "assets/images/julius-caesar.svg"
+  },
+  "script": "scripts/julius-caesar.lua"
+}

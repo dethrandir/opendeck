@@ -1,0 +1,95 @@
+# OpenDeck — Technical Architecture, Security & Bot/LLM API
+
+## 1. Monorepo Layout
+```text
+opendeck/
+├── packages/
+│   ├── shared/      # Zod schemas, core TS types, WS/REST protocol contracts
+│   ├── engine/      # Pure Gwent state machine + wasmoon Lua 5.4 + Pack Loader + legalActions
+│   └── sdk/         # TypeScript & Python Bot/LLM client libraries & examples
+├── apps/
+│   ├── server/      # Fastify + @fastify/websocket + Drizzle SQLite + Auth + Protected Assets
+│   └── web/         # React 19 + Vite + Tailwind + Framer Motion + Three.js VFX + Howler
+├── packs/           # Folder-based Content Packs (auto-loaded)
+└── docs/            # Design, Pack Spec, Architecture, Roadmap
+```
+
+## 2. Private-by-Default Security (Self-Hosted Subdomain)
+Because content packs include private friend-group jokes and public/political figures, **zero game data is ever publicly accessible**:
+- `GET /robots.txt` returns `User-agent: *\nDisallow: /`.
+- Every HTTP response sets `X-Robots-Tag: noindex, nofollow, noarchive`.
+- **Protected Asset Middleware:** `/api/v1/assets/:packId/*` requires an authenticated session cookie or valid Bot API key. Unauthenticated requests receive `401 Unauthorized`—neither card names, quotes, images, nor audio leak to crawlers or strangers.
+- **Invite-Only + Admin Approval Auth:**
+  - Admin account seeded via `.env` (`ADMIN_USERNAME`, `ADMIN_PASSWORD`).
+  - Friends join via either:
+    1. **Admin-generated Invite Code** (single-use or limited-use, optional expiry) -> instant active account.
+    2. **Access Request Registration** -> account created with `status = 'pending'` -> Admin clicks **Approve** or **Reject** in Admin Panel.
+  - Passwords hashed with Node's built-in `crypto.scrypt` (or `argon2`), sessions stored in DB and delivered via `HttpOnly`, `Secure` (in prod), `SameSite=Lax` cookies.
+
+## 3. Database Schema (Built-in `node:sqlite` WAL — Meta-Game Ready)
+Uses Node's native `node:sqlite` (`DatabaseSync`) with WAL mode, versioned SQL migrations, and clean typed repositories (zero native C++ build friction across Node 22/24/26, instant `:memory:` TDD tests, and cleanly swappable to PostgreSQL later if ever needed).
+
+### Core Auth & Bot Access
+- `users`: `id`, `username` (unique), `displayName`, `passwordHash`, `role` (`admin` | `user` | `bot`), `status` (`active` | `pending` | `banned`), `avatarUrl`, `createdAt`, `lastSeenAt`.
+- `sessions`: `id`, `userId`, `tokenHash`, `expiresAt`, `createdAt`.
+- `invite_codes`: `id`, `code` (unique), `createdBy`, `maxUses`, `usedCount`, `expiresAt`, `createdAt`.
+- `api_keys`: `id`, `userId`, `name`, `keyPrefix`, `keyHash`, `scopes` (JSON), `lastUsedAt`, `revokedAt`, `createdAt`.
+
+### Decks & Gameplay Telemetry
+- `decks`: `id`, `userId`, `name`, `leaderCardId`, `cardIds` (JSON string[]), `isPreset` (bool), `createdAt`, `updatedAt`.
+- `matches`: `id`, `roomCode`, `mode` (`pvp` | `bot` | `sandbox`), `status` (`active` | `finished` | `aborted`), `winnerUserId`, `roundsJson`, `seed`, `startedAt`, `finishedAt`.
+- `match_players`: `id`, `matchId`, `userId`, `side` (`p1` | `p2`), `deckId`, `leaderCardId`, `roundsWon`, `highestRoundPower`, `damageDealt`, `boostGiven`, `cardsPlayed`, `emotesSent`, `result` (`win` | `loss` | `draw`).
+- `match_events`: `id`, `matchId`, `seq`, `turn`, `round`, `actorSide`, `eventType`, `payloadJson`, `createdAt` (supports full match replay & analytics!).
+
+### Aggregated User & Card Stats (Day-1 User Panel)
+- `user_stats`: `userId` (PK), `matchesPlayed`, `wins`, `losses`, `draws`, `roundsWon`, `roundsLost`, `currentWinStreak`, `bestWinStreak`, `highestRoundPower`, `totalDamageDealt`, `totalBoostGiven`, `totalCardsPlayed`, `totalEmotesSent`, `updatedAt`.
+- `user_card_stats`: `(userId, cardId)` PK, `timesPlayed`, `wins`, `losses`, `totalDamage`, `totalBoost`.
+
+### Future Meta-Game Layer (Ready from Day 1, Inactive when `UNLOCK_ALL_CARDS=true`)
+- `user_currencies`: `(userId, currencyCode)` PK, `balance` (e.g. `gold`, `scraps`, `tickets`).
+- `user_card_ownership`: `(userId, cardId)` PK, `quantity`, `foilQuantity`, `acquiredAt`.
+- `user_cosmetics`: `(userId, cosmeticType, cosmeticId)` PK, `equipped` (bool), `acquiredAt`.
+- `reward_ledger`: `id`, `userId`, `source` (`match_win` | `crate_open` | `admin_grant`), `payloadJson`, `createdAt`.
+
+## 4. First-Class Bot & LLM API Protocol
+
+### Authentication
+- Web UI: Session Cookie.
+- Bots & LLM Agents: `Authorization: Bearer odk_<token>` header for REST, or `?token=odk_<token>` / first auth frame on WebSocket `/ws`.
+
+### REST Endpoints (`/api/v1/...`, OpenAPI 3.1 at `/api/docs`)
+- `GET /api/v1/packs` — Loaded packs, cards, leaders, emotes.
+- `GET /api/v1/decks`, `POST /api/v1/decks`, `PUT /api/v1/decks/:id`, `DELETE /api/v1/decks/:id`
+- `GET /api/v1/rooms`, `POST /api/v1/rooms`, `POST /api/v1/rooms/:code/join`, `POST /api/v1/rooms/:code/spectate`
+- `GET /api/v1/matches/:id/state` — Fog-of-war filtered `MatchObservation` + **`legalActions`**.
+- `POST /api/v1/matches/:id/action` — Submit a legal action via REST (great for turn-based LLM scripts!).
+- `GET /api/v1/users/me/stats` — Full User Panel stats (aggregates, top cards, rivalries, match history).
+- `POST /api/v1/api-keys` — Generate personal Bot/LLM API keys.
+
+### WebSocket Protocol (`/ws`, Standard RFC 6455 JSON Frames)
+Client -> Server:
+- `{ type: "room:join", roomCode, role: "player" | "spectator" }`
+- `{ type: "room:select_deck", deckId }`
+- `{ type: "room:ready", ready: true }`
+- `{ type: "match:action", matchId, action }`
+- `{ type: "match:emote", matchId, emoteId }`
+
+Server -> Client:
+- `{ type: "room:update", room }`
+- `{ type: "match:state", observation }` (includes `legalActions` for the active player!)
+- `{ type: "match:events", events }` (animations, VFX, SFX triggers, damage numbers)
+- `{ type: "match:emote", side, senderName, emoteId, timestamp }`
+- `{ type: "error", code, message }`
+
+### LLM-Friendly `MatchObservation` + `legalActions`
+Every state update sent to a player or bot includes:
+1. Plain-text card names, tags, and ability descriptions on board and in hand.
+2. Exact numerical scores, round crowns, pass states, statuses, and cooldowns.
+3. **`legalActions`**: Explicit enumerated list of every valid action right now:
+   - `{ type: "play_card", cardInstanceId, cardName, validRows: ["melee", "ranged"], validTargets?: [...] }`
+   - `{ type: "use_order", sourceInstanceId, cardName, validTargets?: [...] }`
+   - `{ type: "use_leader", validTargets?: [...] }`
+   - `{ type: "pass" }` / `{ type: "end_turn" }`
+   - `{ type: "mulligan", cardInstanceId }` / `{ type: "finish_mulligan" }`
+
+This lets an LLM pick a guaranteed-legal structured JSON move with zero rule hallucinations!

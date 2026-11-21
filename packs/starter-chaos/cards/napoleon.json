@@ -1,0 +1,27 @@
+{
+  "id": "starter-chaos:napoleon",
+  "name": "Napolyon Bonapart",
+  "title": "Küçük Onbaşı",
+  "quote": "\"İmkânsız kelimesi yalnızca ahmakların sözlüğünde bulunur.\"",
+  "type": "unit",
+  "rarity": "legendary",
+  "frame": "royal-gold",
+  "tags": [
+    "historical",
+    "french"
+  ],
+  "basePower": 5,
+  "armor": 1,
+  "provision": 10,
+  "row": "any",
+  "ability": {
+    "trigger": "passive",
+    "name": "Grande Armée",
+    "description": "Aynı sıradaki diğer tüm 'historical' müttefik birimlere +1 aura gücü verir.",
+    "targeting": "none"
+  },
+  "assets": {
+    "portrait": "assets/images/napoleon.svg"
+  },
+  "script": "scripts/napoleon.lua"
+}

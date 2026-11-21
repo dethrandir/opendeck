@@ -1,0 +1,24 @@
+{
+  "id": "starter-chaos:meteor-strike",
+  "name": "Meteor Yağmuru",
+  "title": "Alan Büyüsü",
+  "quote": "\"Dinozorlar da bunu beklemiyordu.\"",
+  "type": "special",
+  "rarity": "epic",
+  "frame": "ember-gold",
+  "tags": [
+    "fantasy",
+    "tactic"
+  ],
+  "provision": 8,
+  "ability": {
+    "trigger": "deploy",
+    "name": "Kıyamet İnişi",
+    "description": "Seçilen rakip sırasındaki tüm birimlere 2 hasar verir.",
+    "targeting": "enemy_row"
+  },
+  "assets": {
+    "portrait": "assets/images/meteor-strike.svg"
+  },
+  "script": "scripts/meteor-strike.lua"
+}

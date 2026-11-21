@@ -1,0 +1,27 @@
+{
+  "id": "starter-chaos:shrek",
+  "name": "Shrek",
+  "title": "Bataklık Lordu",
+  "quote": "\"GET OUT OF MY SWAMP!\"",
+  "type": "unit",
+  "rarity": "epic",
+  "frame": "emerald-gold",
+  "tags": [
+    "meme",
+    "fantasy"
+  ],
+  "basePower": 5,
+  "armor": 1,
+  "provision": 8,
+  "row": "melee",
+  "ability": {
+    "trigger": "engine",
+    "name": "Katmanlı Soğan",
+    "description": "Her tur sonunda aynı sıradaki sol ve sağ komşu birimlerin her biri için +1 güç kazanır.",
+    "targeting": "none"
+  },
+  "assets": {
+    "portrait": "assets/images/shrek.svg"
+  },
+  "script": "scripts/shrek.lua"
+}

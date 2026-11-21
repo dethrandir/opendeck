@@ -1,0 +1,26 @@
+{
+  "id": "starter-chaos:trench-sniper",
+  "name": "Siper Keskin Nişancısı",
+  "title": "Arka Hat Avcısı",
+  "quote": "\"Kafanı çıkarmasan iyiydi.\"",
+  "type": "unit",
+  "rarity": "common",
+  "frame": "slate",
+  "tags": [
+    "historical"
+  ],
+  "basePower": 4,
+  "armor": 0,
+  "provision": 5,
+  "row": "ranged",
+  "ability": {
+    "trigger": "deploy",
+    "name": "Temiz Atış",
+    "description": "Hedef rakip birime 2 hasar verir.",
+    "targeting": "enemy_unit"
+  },
+  "assets": {
+    "portrait": "assets/images/trench-sniper.svg"
+  },
+  "script": "scripts/trench-sniper.lua"
+}

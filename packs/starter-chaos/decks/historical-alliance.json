@@ -1,0 +1,23 @@
+{
+  "id": "starter-chaos:deck-historical",
+  "name": "Tarih İttifakı",
+  "description": "Stalin, Napolyon ve Sezar etrafında kurulu güçlü 'historical' tag sinerjisi ve zırh/iyileştirme destesi.",
+  "leaderCardId": "starter-chaos:iron-marshal",
+  "cardIds": [
+    "starter-chaos:stalin",
+    "starter-chaos:napoleon",
+    "starter-chaos:julius-caesar",
+    "starter-chaos:gigachad",
+    "starter-chaos:meteor-strike",
+    "starter-chaos:red-guard",
+    "starter-chaos:red-guard",
+    "starter-chaos:field-medic",
+    "starter-chaos:field-medic",
+    "starter-chaos:shield-knight",
+    "starter-chaos:shield-knight",
+    "starter-chaos:trench-sniper",
+    "starter-chaos:trench-sniper",
+    "starter-chaos:propaganda-radio",
+    "starter-chaos:troll-spy"
+  ]
+}

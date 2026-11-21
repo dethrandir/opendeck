@@ -1,0 +1,27 @@
+{
+  "id": "starter-chaos:gandalf",
+  "name": "Gri Gandalf",
+  "title": "Orta Dünya Rehberi",
+  "quote": "\"YOU SHALL NOT PASS!\"",
+  "type": "unit",
+  "rarity": "legendary",
+  "frame": "arcane-gold",
+  "tags": [
+    "fantasy",
+    "wizard"
+  ],
+  "basePower": 6,
+  "armor": 0,
+  "provision": 11,
+  "row": "ranged",
+  "ability": {
+    "trigger": "deploy",
+    "name": "You Shall Not Pass!",
+    "description": "Rakibin Ön Hattındaki (Melee) en güçlü birime 3 hasar verir ve onu Kilitler (Lock).",
+    "targeting": "none"
+  },
+  "assets": {
+    "portrait": "assets/images/gandalf.svg"
+  },
+  "script": "scripts/gandalf.lua"
+}

@@ -1,0 +1,30 @@
+{
+  "id": "starter-chaos:troll-spy",
+  "name": "Köstebek Trol",
+  "title": "Çift Taraflı Ajan",
+  "quote": "\"Ben aslında sizin takımdanım abi yeminle.\"",
+  "type": "unit",
+  "rarity": "rare",
+  "frame": "shadow",
+  "tags": [
+    "meme",
+    "spy"
+  ],
+  "basePower": 3,
+  "armor": 0,
+  "provision": 7,
+  "row": "any",
+  "keywords": [
+    "spy"
+  ],
+  "ability": {
+    "trigger": "deploy",
+    "name": "İstihbarat Sızdır",
+    "description": "Casus (Spy): Rakibin sahasına 3 güçle iner; sen destenden 1 kart çekersin.",
+    "targeting": "none"
+  },
+  "assets": {
+    "portrait": "assets/images/troll-spy.svg"
+  },
+  "script": "scripts/troll-spy.lua"
+}

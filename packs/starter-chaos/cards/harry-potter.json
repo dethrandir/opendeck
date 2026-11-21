@@ -1,0 +1,27 @@
+{
+  "id": "starter-chaos:harry-potter",
+  "name": "Harry Potter",
+  "title": "Sağ Kalan Çocuk",
+  "quote": "\"Expelliarmus! ...evet yine tek büyüm bu.\"",
+  "type": "unit",
+  "rarity": "epic",
+  "frame": "crimson-gold",
+  "tags": [
+    "fantasy",
+    "wizard"
+  ],
+  "basePower": 4,
+  "armor": 0,
+  "provision": 8,
+  "row": "ranged",
+  "ability": {
+    "trigger": "deploy",
+    "name": "Görünmezlik Pelerini",
+    "description": "Kendine Hedef Alınamaz (Immune) ve Kalkan (Shield) kazanır; rastgele bir rakip birime 2 hasar verir.",
+    "targeting": "none"
+  },
+  "assets": {
+    "portrait": "assets/images/harry-potter.svg"
+  },
+  "script": "scripts/harry-potter.lua"
+}

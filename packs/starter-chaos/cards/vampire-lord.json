@@ -1,0 +1,26 @@
+{
+  "id": "starter-chaos:vampire-lord",
+  "name": "Kont Vampir",
+  "title": "Gece Sömürücüsü",
+  "quote": "\"Bir yudumcuk alayım, fazlasında gözüm yok.\"",
+  "type": "unit",
+  "rarity": "rare",
+  "frame": "crimson",
+  "tags": [
+    "fantasy"
+  ],
+  "basePower": 4,
+  "armor": 0,
+  "provision": 6,
+  "row": "melee",
+  "ability": {
+    "trigger": "deploy",
+    "name": "Kan Emici",
+    "description": "Hedef rakip birime 3 tur Kanama (Bleeding) uygular.",
+    "targeting": "enemy_unit"
+  },
+  "assets": {
+    "portrait": "assets/images/vampire-lord.svg"
+  },
+  "script": "scripts/vampire-lord.lua"
+}

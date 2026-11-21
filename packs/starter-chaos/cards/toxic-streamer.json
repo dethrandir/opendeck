@@ -1,0 +1,27 @@
+{
+  "id": "starter-chaos:toxic-streamer",
+  "name": "Toksik Yayıncı",
+  "title": "Chat Kışkırtıcısı",
+  "quote": "\"Chat şu hamleye bak, klip alın klip!\"",
+  "type": "unit",
+  "rarity": "rare",
+  "frame": "neon-purple",
+  "tags": [
+    "streamer",
+    "meme"
+  ],
+  "basePower": 4,
+  "armor": 0,
+  "provision": 6,
+  "row": "ranged",
+  "ability": {
+    "trigger": "engine",
+    "name": "Chat'i Üstüne Sal",
+    "description": "Her tur sonunda rastgele bir rakip birime 1 hasar verir.",
+    "targeting": "none"
+  },
+  "assets": {
+    "portrait": "assets/images/toxic-streamer.svg"
+  },
+  "script": "scripts/toxic-streamer.lua"
+}

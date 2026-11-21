@@ -1,0 +1,24 @@
+{
+  "id": "starter-chaos:coffee-buff",
+  "name": "Double Espresso",
+  "title": "Gece Kodlama İksiri",
+  "quote": "\"Uyku zayıflar içindir.\"",
+  "type": "special",
+  "rarity": "common",
+  "frame": "amber",
+  "tags": [
+    "meme",
+    "tactic"
+  ],
+  "provision": 4,
+  "ability": {
+    "trigger": "deploy",
+    "name": "Kafein Patlaması",
+    "description": "Hedef müttefik birime +4 güç ve 2 tur Canlılık (Vitality) verir.",
+    "targeting": "ally_unit"
+  },
+  "assets": {
+    "portrait": "assets/images/coffee-buff.svg"
+  },
+  "script": "scripts/coffee-buff.lua"
+}

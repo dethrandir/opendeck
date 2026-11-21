@@ -1,0 +1,27 @@
+{
+  "id": "starter-chaos:red-guard",
+  "name": "Kızıl Muhafız",
+  "title": "Ön Hat Neferi",
+  "quote": "\"Komutan neredeyse cephe oradadır.\"",
+  "type": "unit",
+  "rarity": "common",
+  "frame": "steel",
+  "tags": [
+    "historical",
+    "soviet"
+  ],
+  "basePower": 5,
+  "armor": 1,
+  "provision": 4,
+  "row": "melee",
+  "ability": {
+    "trigger": "deploy",
+    "name": "Omuz Omuza",
+    "description": "Sahada başka bir 'historical' müttefik varsa kendine +2 güç kazanır.",
+    "targeting": "none"
+  },
+  "assets": {
+    "portrait": "assets/images/red-guard.svg"
+  },
+  "script": "scripts/red-guard.lua"
+}

@@ -1,0 +1,27 @@
+{
+  "id": "starter-chaos:shield-knight",
+  "name": "Kalkan Şövalyesi",
+  "title": "Ağır Piyade",
+  "quote": "\"Beni geçmeden ona dokunamazsın.\"",
+  "type": "unit",
+  "rarity": "common",
+  "frame": "steel",
+  "tags": [
+    "historical",
+    "fantasy"
+  ],
+  "basePower": 4,
+  "armor": 1,
+  "provision": 5,
+  "row": "melee",
+  "ability": {
+    "trigger": "deploy",
+    "name": "Kalkan Duvarı",
+    "description": "Hedef müttefik birime Kalkan (Shield) ve +2 güç verir.",
+    "targeting": "ally_unit"
+  },
+  "assets": {
+    "portrait": "assets/images/shield-knight.svg"
+  },
+  "script": "scripts/shield-knight.lua"
+}

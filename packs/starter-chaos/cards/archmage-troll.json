@@ -1,0 +1,28 @@
+{
+  "id": "starter-chaos:archmage-troll",
+  "name": "Kaos Büyücüsü",
+  "title": "Trol & Büyü Lideri",
+  "quote": "\"Plan mı? Ben zar atıyorum.\"",
+  "type": "leader",
+  "rarity": "legendary",
+  "frame": "arcane-gold",
+  "tags": [
+    "fantasy",
+    "meme",
+    "wizard",
+    "leader"
+  ],
+  "provisionBonus": 15,
+  "ability": {
+    "trigger": "order",
+    "name": "Kaos Kıvılcımı",
+    "description": "Hedef rakip birime 3 hasar verir. Hedef yok olursa 1 kart çekersin. (1 Şarj)",
+    "targeting": "enemy_unit",
+    "charges": 1,
+    "zeal": true
+  },
+  "assets": {
+    "portrait": "assets/images/archmage-troll.svg"
+  },
+  "script": "scripts/archmage-troll.lua"
+}
