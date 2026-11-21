@@ -21,5 +21,8 @@
   "dependencies": {
     "@opendeck/shared": "workspace:*",
     "wasmoon": "^1.16.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0"
   }
 }
