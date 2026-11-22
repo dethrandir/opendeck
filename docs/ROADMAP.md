@@ -2,31 +2,35 @@
 
 We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting sandbox, API protocol, and auth/stats services.
 
-## Faz 0 — Repo Foundation, Docs & Starter Content Pack (Current)
+**Current milestone: playable browser PvP.** Use the existing server and engine to take two players from sign-in through a completed match. Then finish deck building, player panels, audiovisual polish, sandbox and deployment. External bot tooling follows the player experience.
+
+## Faz 0 — Repo Foundation, Docs & Starter Content Pack
 - [x] Game Design, Content Pack Spec, Architecture & API docs
 - [x] Monorepo setup (`pnpm` workspaces, TypeScript, Vitest)
-- [x] `packs/starter-chaos/` demo content pack (18 cards, 2 leaders, 2 preset decks, 6 Clash Royale-style emotes, SVG assets)
+- [x] `packs/starter-chaos/` demo content pack (21 cards including 2 leaders, 2 preset decks, 6 Clash Royale-style emotes, SVG assets)
 - [x] Git init + private GitHub repository (`dethrandir/opendeck`)
 
 ## Faz 1 — Shared Contracts & Pure Gwent Engine + Lua 5.4 Sandbox (TDD)
-- [ ] `packages/shared`: Zod schemas for cards, packs, decks, match observations, `legalActions`, WS frames, stats, and meta-game models
-- [ ] `packages/engine` TDD suite:
-  - [ ] Pack loader & validator (`packs/starter-chaos` loads cleanly)
-  - [ ] Deck validator (provision budget, card copy limits, leader bonus)
-  - [ ] Core Gwent loop (mulligan, play unit/special/artifact, 2 rows, neighbors, turn start/end, pass, Best-of-3 round resolution, resilience, doomed)
-  - [ ] Layered power & aura calculation (`basePower + boost - damage + auraModifier`, armor, shield, lock, bleeding, vitality, immune, spy)
-  - [ ] `wasmoon` Lua 5.4 sandbox execution, tag queries (`ctx:units({ tag = ... })`), VFX/SFX events, timeout/error isolation
-  - [ ] Full integration tests for all 18 cards in `packs/starter-chaos`
-  - [ ] Fog-of-war `MatchObservation` & `legalActions` generator tests
-  - [ ] Match telemetry summary extractor (damage, boost, cards played, highest round power)
+- [x] `packages/shared`: Zod schemas for cards, packs, decks, match observations, `legalActions`, WS frames, stats, and meta-game models
+- [x] `packages/engine` TDD suite:
+  - [x] Pack loader & validator (`packs/starter-chaos` loads cleanly)
+  - [x] Deck validator (provision budget, card copy limits, leader bonus)
+  - [x] Core Gwent loop (mulligan, play unit/special/artifact, 2 rows, neighbors, turn start/end, pass, Best-of-3 round resolution, resilience, doomed)
+  - [x] Layered power & aura calculation (`basePower + boost - damage + auraModifier`, armor, shield, lock, bleeding, vitality, immune, spy)
+  - [x] `wasmoon` Lua 5.4 sandbox execution, tag queries (`ctx:units({ tag = ... })`), VFX/SFX events, timeout/error isolation
+  - [x] Full integration tests for all 21 cards in `packs/starter-chaos`
+  - [x] Fog-of-war `MatchObservation` & `legalActions` generator tests
+  - [x] Match telemetry summary extractor (damage, boost, cards played, highest round power)
+- [ ] Direct regression test for the Lua `sfx_played` event
 
 ## Faz 2 — Server, Private Auth, Stats, Rooms & Bot/LLM API (TDD)
-- [ ] Native `node:sqlite` WAL schema & migrations (auth, invites, decks, matches, stats, meta-game tables)
-- [ ] Private-by-default security (`robots.txt`, `X-Robots-Tag`, protected pack asset serving)
-- [ ] Invite-code & Admin-approval auth + Bot API key management
-- [ ] Deck CRUD API + Preset deck listing
-- [ ] Room manager (create/join/spectate/ready/rematch) + WebSocket live match orchestration
-- [ ] Clash Royale emote broadcast with spam-friendly burst rate limiter
+- [x] Native `node:sqlite` WAL schema & migrations (auth, invites, decks, matches, stats, meta-game tables)
+- [x] Private-by-default security (`robots.txt`, `X-Robots-Tag`, protected pack asset serving)
+- [x] Invite-code & Admin-approval auth + Bot API key management
+- [ ] Reject insecure production defaults and enforce bot key scopes before deployment
+- [x] Deck CRUD API + Preset deck listing
+- [x] Room manager (create/join/spectate/ready/rematch) + WebSocket live match orchestration
+- [x] Clash Royale emote broadcast with spam-friendly burst rate limiter
 - [ ] Stats ingestion on match completion + User Stats Panel endpoints
 - [ ] OpenAPI 3.1 docs + Bot REST/WS integration tests
 

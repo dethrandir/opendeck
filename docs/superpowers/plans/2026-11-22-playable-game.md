@@ -1,0 +1,36 @@
+# Playable OpenDeck implementation plan
+
+**Goal:** Deliver the existing game design as a playable, privately deployable browser game.
+
+**Architecture:** React/Vite uses the authenticated Fastify REST and WebSocket endpoints. The engine and server own turn validation, fog of war and match resolution.
+
+**Spec:** `docs/GAME_DESIGN.md`, `docs/CONTENT_PACK_SPEC.md`, `docs/ARCHITECTURE_AND_API.md`, `docs/ROADMAP.md`.
+
+## Global Constraints
+
+Use the real starter pack, both presets, protected assets and shared wire schemas. Target PC and landscape mobile. Test each slice, then record verified progress in the roadmap. Local changes only; deployment instructions must be reproducible without a live VPS.
+
+## Review Focus
+
+Private hand information; player identity across refresh; legal targeting; two independent browser sessions; safe production defaults.
+
+### Task 1: Playable browser match
+
+- [ ] Establish a meaningful failing web integration check. Build the React/Vite entry point under `apps/web`, cookie-authenticated API client, WebSocket sync and dev proxy.
+- [ ] Implement login, registration and pending status; lobby, preset deck selection, create/join/ready; real two-player board, mulligan, legal card/target/row selection, pass, round and match results. Reconnect and recover current state on refresh. Use the existing card portraits, responsive layout and accessible controls.
+- [ ] Verify two separate authenticated players finish a real match through the UI; run build, typecheck and relevant tests. Document local startup and limitations, commit the slice.
+
+### Task 2: Player panels and match presentation
+
+- [ ] Implement the remaining phase 3 items against the existing server: deck builder, stats/profile, admin/keys navigation, spectating, rematch, emotes, animation, VFX and audio with mute and reduced-motion options.
+- [ ] Exercise saving and playing a custom deck, spectator privacy, emotes, match history and low-effects controls. Update docs and commit.
+
+### Task 3: Sandbox and private deployment
+
+- [ ] Deliver solo sandbox UI including control of both sides, bot play, spawning, reload and visible script logs. Verify against the real sandbox endpoints.
+- [ ] Complete server production configuration validation, containers, local compose smoke check and deployment guide. Verify a clean install, persistence and private access.
+
+### Task 4: External bot tooling and final verification
+
+- [ ] Complete API scopes, OpenAPI contracts, TypeScript SDK and Python examples; test against the running service. Reconcile missing test coverage and roadmap entries with the original specs.
+- [ ] Run workspace checks, browser and integration suites, production build and whole-branch review. Merge locally following successful verification.
