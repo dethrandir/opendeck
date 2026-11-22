@@ -296,4 +296,151 @@ describe("explicit room leave", () => {
         .rooms.some((room: { code: string }) => room.code === roomCode),
     ).toBe(false);
   });
+
+  it("a spectator leaving keeps player readiness and an active match intact", async () => {
+    const app = await createTestApp();
+    appsToClose.push(app);
+    const adminCookie = await loginAsAdmin(app);
+    const p1 = await createInviteAndRegisterUser(app, adminCookie, {
+      username: "watch_p1",
+      displayName: "Watch One",
+    });
+    const p2 = await createInviteAndRegisterUser(app, adminCookie, {
+      username: "watch_p2",
+      displayName: "Watch Two",
+    });
+    const spec = await createInviteAndRegisterUser(app, adminCookie, {
+      username: "watch_spec",
+      displayName: "Watch Spec",
+    });
+    const p1Key = await createApiKey(app, p1.cookie, "watch-p1");
+    const p2Key = await createApiKey(app, p2.cookie, "watch-p2");
+    const specKey = await createApiKey(app, spec.cookie, "watch-spec");
+
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/rooms",
+      headers: { cookie: p1.cookie },
+      payload: { mode: "pvp", deckId: "starter-chaos:deck-historical" },
+    });
+    expect(createRes.statusCode, createRes.body).toBe(201);
+    const roomCode = createRes.json().room.code as string;
+    const joinRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/rooms/${roomCode}/join`,
+      headers: { cookie: p2.cookie },
+      payload: { deckId: "starter-chaos:deck-meme-wizards" },
+    });
+    expect(joinRes.statusCode, joinRes.body).toBe(200);
+
+    const address = await app.listen({ port: 0, host: "127.0.0.1" });
+    const wsBase = address.replace("http://", "ws://");
+    const ws1 = await connectAuthedWs(wsBase, p1Key);
+    const ws2 = await connectAuthedWs(wsBase, p2Key);
+    const wsSpec = await connectAuthedWs(wsBase, specKey);
+    try {
+      ws1.ws.send(JSON.stringify({ type: "room:join", roomCode, role: "player" }));
+      ws2.ws.send(JSON.stringify({ type: "room:join", roomCode, role: "player" }));
+      wsSpec.ws.send(
+        JSON.stringify({ type: "room:join", roomCode, role: "spectator" }),
+      );
+      await waitForWsFrame(
+        ws1.messages,
+        (frame): frame is Extract<WsServerFrame, { type: "room:update" }> =>
+          frame.type === "room:update" &&
+          frame.room.spectators.some((entry) => entry.username === "watch_spec"),
+      );
+      ws1.ws.send(JSON.stringify({ type: "room:ready", roomCode, ready: true }));
+      await waitForWsFrame(
+        ws1.messages,
+        (frame): frame is Extract<WsServerFrame, { type: "room:update" }> =>
+          frame.type === "room:update" && frame.room.p1?.ready === true,
+      );
+
+      // A spectator leaving a waiting room must not unready either player.
+      wsSpec.ws.send(JSON.stringify({ type: "room:leave", roomCode }));
+      const afterSpectatorLeave = await waitForWsFrame(
+        ws1.messages,
+        (frame): frame is Extract<WsServerFrame, { type: "room:update" }> =>
+          frame.type === "room:update" &&
+          frame.room.spectators.length === 0 &&
+          frame.room.p1?.ready === true,
+      );
+      expect(afterSpectatorLeave.room.status).toBe("waiting");
+      expect(afterSpectatorLeave.room.p1?.ready).toBe(true);
+      expect(afterSpectatorLeave.room.p2?.ready).toBe(false);
+      expect(afterSpectatorLeave.room.matchId).toBeNull();
+
+      ws2.ws.send(JSON.stringify({ type: "room:ready", roomCode, ready: true }));
+      const state1 = await waitForWsFrame(
+        ws1.messages,
+        (frame): frame is Extract<WsServerFrame, { type: "match:state" }> =>
+          frame.type === "match:state",
+      );
+      expect(state1.observation.viewerSide).toBe("p1");
+      const matchId = state1.observation.matchId;
+
+      // The spectator can rejoin the live match, then leave without touching
+      // the seats, the match id or either player's board.
+      const specRejoin = await app.inject({
+        method: "POST",
+        url: `/api/v1/rooms/${roomCode}/spectate`,
+        headers: { cookie: spec.cookie },
+      });
+      expect(specRejoin.statusCode, specRejoin.body).toBe(200);
+      const specLeave = await app.inject({
+        method: "POST",
+        url: `/api/v1/rooms/${roomCode}/leave`,
+        headers: { cookie: spec.cookie },
+      });
+      expect(specLeave.statusCode, specLeave.body).toBe(200);
+      expect(specLeave.json().room.status).toBe("in_match");
+      expect(specLeave.json().room.matchId).toBe(matchId);
+      expect(specLeave.json().room.p1?.username).toBe("watch_p1");
+      expect(specLeave.json().room.p2?.username).toBe("watch_p2");
+      expect(
+        specLeave
+          .json()
+          .room.spectators.some((entry: { username: string }) => entry.username === "watch_spec"),
+      ).toBe(false);
+
+      // An active player cannot leave. The refused request must not clear the
+      // seat, detach the socket or discard the match.
+      const refusedLeave = await app.inject({
+        method: "POST",
+        url: `/api/v1/rooms/${roomCode}/leave`,
+        headers: { cookie: p1.cookie },
+      });
+      expect(refusedLeave.statusCode, refusedLeave.body).toBe(409);
+      expect(refusedLeave.json().code).toBe("MATCH_IN_PROGRESS");
+
+      const rooms = await app.inject({
+        method: "GET",
+        url: "/api/v1/rooms",
+        headers: { cookie: p1.cookie },
+      });
+      const activeRoom = rooms
+        .json()
+        .rooms.find((room: { code: string }) => room.code === roomCode);
+      expect(activeRoom.status).toBe("in_match");
+      expect(activeRoom.matchId).toBe(matchId);
+      expect(activeRoom.p1?.username).toBe("watch_p1");
+      expect(activeRoom.p2?.username).toBe("watch_p2");
+
+      const stateRes = await app.inject({
+        method: "GET",
+        url: `/api/v1/matches/${matchId}/state`,
+        headers: { cookie: p1.cookie },
+      });
+      expect(stateRes.statusCode, stateRes.body).toBe(200);
+      expect(stateRes.json().observation.matchId).toBe(matchId);
+      expect(stateRes.json().observation.viewerSide).toBe("p1");
+      expect(stateRes.json().observation.p1.hand).toBeDefined();
+      expect(stateRes.json().observation.p2.hand).toBeUndefined();
+    } finally {
+      ws1.ws.close();
+      ws2.ws.close();
+      wsSpec.ws.close();
+    }
+  });
 });

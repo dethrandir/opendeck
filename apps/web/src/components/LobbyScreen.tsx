@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowRight, DoorOpen, Plus, RefreshCw, Users } from "lucide-react";
+import { ArrowRight, DoorOpen, Eye, Plus, RefreshCw, Users } from "lucide-react";
 import { ApiError } from "../api.js";
 import { useAppStore } from "../store.js";
 import { AppHeader, DeckChoice } from "./Shell.js";
@@ -17,11 +17,12 @@ export function LobbyScreen({ nav }: { nav?: ReactNode }) {
   const selectDeck = useAppStore((state) => state.selectDeck);
   const createRoom = useAppStore((state) => state.createRoom);
   const joinRoom = useAppStore((state) => state.joinRoom);
+  const spectateRoom = useAppStore((state) => state.spectateRoom);
   const rooms = useAppStore((state) => state.rooms);
   const refreshRooms = useAppStore((state) => state.refreshRooms);
   const notify = useAppStore((state) => state.notify);
   const [joinCode, setJoinCode] = useState("");
-  const [busy, setBusy] = useState<"create" | "join" | null>(null);
+  const [busy, setBusy] = useState<"create" | "join" | "watch" | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
@@ -50,7 +51,19 @@ export function LobbyScreen({ nav }: { nav?: ReactNode }) {
     }
   }
 
+  async function onWatch(code: string) {
+    setBusy("watch");
+    try {
+      await spectateRoom(code);
+    } catch (err) {
+      notify("error", readError(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const openRooms = rooms.filter((room) => room.status === "waiting");
+  const liveRooms = rooms.filter((room) => room.status !== "waiting");
   const selectedDeck = decks.find((deck) => deck.id === selectedDeckId);
 
   return (
@@ -84,6 +97,7 @@ export function LobbyScreen({ nav }: { nav?: ReactNode }) {
                 className="icon-button"
                 aria-label="Refresh tables"
                 title="Refresh tables"
+                data-testid="refresh-rooms"
                 disabled={refreshing}
                 onClick={() => {
                   setRefreshing(true);
@@ -131,6 +145,50 @@ export function LobbyScreen({ nav }: { nav?: ReactNode }) {
               </ul>
             )}
 
+            {liveRooms.length > 0 ? (
+              <div className="live-tables" data-testid="live-tables">
+                <p className="eyebrow">Live tables</p>
+                <ul className="room-list">
+                  {liveRooms.map((room) => (
+                    <li
+                      className="room-row"
+                      key={room.code}
+                      data-testid="watch-room-row"
+                    >
+                      <span className="room-code-chip">{room.code}</span>
+                      <span className="room-host">
+                        <strong>
+                          {room.p1?.displayName ?? "Table"} vs{" "}
+                          {room.p2?.displayName ?? "Challenger"}
+                        </strong>
+                        <small>
+                          {room.status === "in_match" ? "Match in progress" : "Final result"}
+                          {room.spectators.length > 0
+                            ? ` · ${room.spectators.length} watching`
+                            : ""}
+                        </small>
+                      </span>
+                      <span className="room-seats">
+                        <Eye size={13} aria-hidden="true" />
+                        Watch
+                      </span>
+                      <button
+                        type="button"
+                        className="button button-outline button-small"
+                        data-testid="watch-room"
+                        data-room-code={room.code}
+                        disabled={busy !== null}
+                        onClick={() => void onWatch(room.code)}
+                      >
+                        Watch
+                        <ArrowRight size={14} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
             <div className="join-strip">
               <label className="field field-inline">
                 <span>Have a room code?</span>
@@ -156,6 +214,16 @@ export function LobbyScreen({ nav }: { nav?: ReactNode }) {
                 onClick={() => void onJoin(joinCode)}
               >
                 {busy === "join" ? "Joining…" : "Join table"}
+              </button>
+              <button
+                type="button"
+                className="button button-outline"
+                data-testid="watch-room-code"
+                disabled={busy !== null || joinCode.trim().length === 0}
+                onClick={() => void onWatch(joinCode)}
+              >
+                <Eye size={14} />
+                {busy === "watch" ? "Watching…" : "Watch"}
               </button>
             </div>
           </section>

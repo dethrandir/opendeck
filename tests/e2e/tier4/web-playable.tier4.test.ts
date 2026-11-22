@@ -29,6 +29,11 @@ const PENDING = {
   displayName: "Pending Guest",
   password: "web-pending-password-1",
 };
+const SPECTATOR = {
+  username: "web_spectator_guest",
+  displayName: "Spectator Guest",
+  password: "web-spectator-password-1",
+};
 
 let browser: CdpBrowser | null = null;
 let server: ServerHandle | null = null;
@@ -241,6 +246,7 @@ describe("Tier 4 — Playable browser PvP milestone", () => {
       browser = await launchBrowser({ viewport: { width: 1440, height: 900 } });
       const p1Page = browser;
       const p2Page = await browser.newIncognitoPage();
+      const spectatorPage = await browser.newIncognitoPage();
 
       // 1. Access-request registration remains pending and gives no session.
       await p1Page.goto(webUrl, { waitUntilSelector: "#auth-username" });
@@ -252,16 +258,23 @@ describe("Tier 4 — Playable browser PvP milestone", () => {
       await p1Page.waitForText("Awaiting approval", 20_000);
       expect(await exists(p1Page, '[data-testid="lobby"]')).toBe(false);
 
-      // 2. Invite-backed registration signs both players in.
+      // 2. Invite-backed registration signs both players and the spectator in.
       const invite1 = await createInvite(admin);
       const invite2 = await createInvite(admin);
+      const invite3 = await createInvite(admin);
       await p1Page.clickByText("Back to sign in", { exact: true });
       await registerThroughUi(p1Page, P1, invite1);
       await p2Page.goto(webUrl, { waitUntilSelector: "#auth-username" });
       await registerThroughUi(p2Page, P2, invite2);
+      await spectatorPage.goto(webUrl, { waitUntilSelector: "#auth-username" });
+      await registerThroughUi(spectatorPage, SPECTATOR, invite3);
 
       const p1 = await server.loginAs(P1.username, P1.password);
       const p2 = await server.loginAs(P2.username, P2.password);
+      const spectator = await server.loginAs(
+        SPECTATOR.username,
+        SPECTATOR.password,
+      );
 
       // 3. Sign out and back in through the UI to verify the login path.
       await p1Page.clickSelector('button[aria-label="Sign out"]');
@@ -318,6 +331,27 @@ describe("Tier 4 — Playable browser PvP milestone", () => {
         roomCode,
         (room) => room.p1?.ready === true,
       );
+
+      // 3b. A lobby-entered spectator watches the waiting table, gets a
+      // read-only room, leaves, and must not clear the player's readiness.
+      await spectatorPage.fillSelector("#join-code", roomCode);
+      await spectatorPage.clickSelector('[data-testid="watch-room-code"]');
+      await spectatorPage.waitForSelector('[data-testid="room-spectator"]', 20_000);
+      expect(await exists(spectatorPage, '[data-testid="ready"]')).toBe(false);
+      expect(await exists(spectatorPage, '[data-testid="deck-choice"]')).toBe(false);
+      expect(
+        await exists(spectatorPage, '[data-testid="room-seat-p1"]'),
+      ).toBe(true);
+      await spectatorPage.clickSelector('[data-testid="spectator-exit"]');
+      await spectatorPage.waitForSelector('[data-testid="lobby"]', 20_000);
+      const readyAfterSpectator = await waitForRoomState(
+        p1,
+        roomCode,
+        (room) => room.p1?.ready === true && room.spectators.length === 0,
+      );
+      expect(readyAfterSpectator.matchId).toBeNull();
+      expect(readyAfterSpectator.p2?.ready).toBe(false);
+
       await p1Page.clickByText("Leave table", { exact: true });
       await p1Page.waitForSelector('[data-testid="lobby"]', 20_000);
       expect(
@@ -381,6 +415,7 @@ describe("Tier 4 — Playable browser PvP milestone", () => {
       const pages: Record<"p1" | "p2", CdpPage> = { p1: p1Page, p2: p2Page };
       let mulliganRounds = 0;
       let reloadedMidMatch = false;
+      let spectatorChecked = false;
 
       for (let step = 0; step < 240 && observation.phase !== "finished"; step++) {
         if (observation.phase === "mulligan") {
@@ -420,6 +455,119 @@ describe("Tier 4 — Playable browser PvP milestone", () => {
           continue;
         }
 
+        // 5b. An independent signed-in spectator enters the live table from
+        // the lobby, stays read-only across refresh, reacts, mutes, and exits
+        // without touching the active match or the players' recovery state.
+        if (!spectatorChecked && step >= 6) {
+          await spectatorPage.clickSelector('[data-testid="refresh-rooms"]');
+          await spectatorPage.waitForSelector(
+            `[data-testid="watch-room"][data-room-code="${roomCode}"]`,
+            10_000,
+          );
+          await spectatorPage.clickSelector(
+            `[data-testid="watch-room"][data-room-code="${roomCode}"]`,
+          );
+          await spectatorPage.waitForSelector(
+            '[data-testid="match-board"]',
+            20_000,
+          );
+          expect(
+            await exists(spectatorPage, '[data-testid="spectating"]'),
+          ).toBe(true);
+          expect(await exists(spectatorPage, '[data-testid="match-log"]')).toBe(
+            true,
+          );
+          expect(await exists(spectatorPage, '[data-testid="hand-card"]')).toBe(
+            false,
+          );
+          expect(await exists(spectatorPage, '[data-testid="pass"]')).toBe(false);
+          expect(await exists(spectatorPage, '[data-testid="end-turn"]')).toBe(
+            false,
+          );
+
+          const spectatorView = await getObservation(spectator, matchId);
+          expect(spectatorView.viewerSide).toBe("spectator");
+          expect(spectatorView.p1.hand).toBeUndefined();
+          expect(spectatorView.p2.hand).toBeUndefined();
+          expect(spectatorView.legalActions).toEqual([]);
+
+          // Refresh must restore the spectator role, not fall back to a player
+          // join that the active match would reject.
+          await spectatorPage.goto(webUrl, {
+            waitUntilSelector: '[data-testid="match-board"]',
+          });
+          expect(
+            await exists(spectatorPage, '[data-testid="spectating"]'),
+          ).toBe(true);
+          expect(await exists(spectatorPage, '[data-testid="hand-card"]')).toBe(
+            false,
+          );
+          expect(
+            await spectatorPage.evaluate<string | null>(
+              'localStorage.getItem("opendeck.roomRole")',
+            ),
+          ).toBe("spectator");
+
+          // Spectator reactions reach the players; the spectator can mute.
+          await spectatorPage.clickSelector(".emote-toggle");
+          await spectatorPage.waitForSelector(
+            '[data-testid="emote-button"]',
+            5_000,
+          );
+          await spectatorPage.clickSelector('[data-testid="emote-button"]');
+          await p1Page.waitForSelector('[data-testid="emote-bubble"]', 8_000);
+          await spectatorPage.clickSelector('[aria-label="Mute emotes"]');
+          expect(
+            await spectatorPage.evaluate<string | null>(
+              "document.documentElement.dataset.emotesMuted",
+            ),
+          ).toBe("true");
+
+          // Exiting a live table removes only the spectator.
+          await spectatorPage.clickSelector('[data-testid="match-leave"]');
+          await spectatorPage.waitForSelector('[data-testid="lobby"]', 20_000);
+          const afterSpectatorExit = await waitForRoomState(
+            spectator,
+            roomCode,
+            (entry) =>
+              entry.status === "in_match" &&
+              !entry.spectators.some(
+                (person) => person.username === SPECTATOR.username,
+              ),
+          );
+          expect(afterSpectatorExit.matchId).toBe(matchId);
+          expect(await exists(p1Page, '[data-testid="match-board"]')).toBe(
+            true,
+          );
+          expect(await exists(p2Page, '[data-testid="match-board"]')).toBe(
+            true,
+          );
+
+          // An active player's leave is refused by the server. The client
+          // keeps the room, the code and the board, so refresh recovers.
+          await p1Page.clickSelector('[data-testid="match-leave"]');
+          await p1Page.waitForText("active match cannot be left", 8_000);
+          expect(await exists(p1Page, '[data-testid="match-board"]')).toBe(
+            true,
+          );
+          expect(
+            await p1Page.evaluate<string | null>(
+              'localStorage.getItem("opendeck.roomCode")',
+            ),
+          ).toBe(roomCode);
+          const refusedState = await getObservation(p1, matchId);
+          expect(refusedState.matchId).toBe(matchId);
+          expect(refusedState.viewerSide).toBe("p1");
+          await p1Page.goto(webUrl, {
+            waitUntilSelector: '[data-testid="match-board"]',
+          });
+          expect(await exists(p1Page, '[data-testid="hand-card"]')).toBe(true);
+
+          spectatorChecked = true;
+          observation = await getObservation(p1, matchId);
+          continue;
+        }
+
         const activeSide = observation.activeSide;
         expect(activeSide === "p1" || activeSide === "p2", "active side expected").toBe(
           true,
@@ -453,6 +601,7 @@ describe("Tier 4 — Playable browser PvP milestone", () => {
       expect(observation.phase).toBe("finished");
       expect(mulliganRounds).toBeGreaterThanOrEqual(1);
       expect(reloadedMidMatch).toBe(true);
+      expect(spectatorChecked).toBe(true);
       await p1Page.waitForSelector('[data-testid="match-result"]', 30_000);
       await p2Page.waitForSelector('[data-testid="match-result"]', 30_000);
       expect(await p1Page.getTextContent('[data-testid="round-history"]')).toMatch(/\d/);
@@ -470,8 +619,10 @@ describe("Tier 4 — Playable browser PvP milestone", () => {
 
       expect(p1Page.getPageErrors()).toEqual([]);
       expect(p2Page.getPageErrors()).toEqual([]);
+      expect(spectatorPage.getPageErrors()).toEqual([]);
       expect(p1Page.getConsoleErrors()).toEqual([]);
       expect(p2Page.getConsoleErrors()).toEqual([]);
+      expect(spectatorPage.getConsoleErrors()).toEqual([]);
     },
     240_000,
   );

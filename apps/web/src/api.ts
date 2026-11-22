@@ -138,6 +138,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify(deckId ? { deckId } : {}),
     }),
+  spectateRoom: (code: string) =>
+    request<{ room: RoomState }>(
+      `/api/v1/rooms/${encodeURIComponent(code)}/spectate`,
+      { method: "POST" },
+    ),
   leaveRoom: (code: string) =>
     request<{ ok: true; room: RoomState | null }>(
       `/api/v1/rooms/${encodeURIComponent(code)}/leave`,

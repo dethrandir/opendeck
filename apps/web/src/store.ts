@@ -30,7 +30,32 @@ import {
 } from "./ws.js";
 
 const ROOM_STORAGE_KEY = "opendeck.roomCode";
+const ROOM_ROLE_STORAGE_KEY = "opendeck.roomRole";
 const SELECTED_DECK_STORAGE_PREFIX = "opendeck.selectedDeck";
+
+type RoomRole = "player" | "spectator";
+
+function readRoomRole(): RoomRole {
+  try {
+    return window.localStorage.getItem(ROOM_ROLE_STORAGE_KEY) === "spectator"
+      ? "spectator"
+      : "player";
+  } catch {
+    return "player";
+  }
+}
+
+function writeRoomRole(role: RoomRole | null): void {
+  try {
+    if (role) {
+      window.localStorage.setItem(ROOM_ROLE_STORAGE_KEY, role);
+    } else {
+      window.localStorage.removeItem(ROOM_ROLE_STORAGE_KEY);
+    }
+  } catch {
+    // A blocked storage API must not break room recovery.
+  }
+}
 
 function selectedDeckKey(userId: string | null | undefined): string {
   return `${SELECTED_DECK_STORAGE_PREFIX}.${userId ?? "anon"}`;
@@ -95,6 +120,7 @@ interface AppState {
   selectedDeckId: string | null;
   rooms: RoomState[];
   room: RoomState | null;
+  roomRole: RoomRole | null;
   observation: MatchObservation | null;
   events: MatchEvent[];
   selection: Selection | null;
@@ -121,7 +147,8 @@ interface AppState {
   loadStats(): Promise<void>;
   createRoom(): Promise<void>;
   joinRoom(code: string): Promise<void>;
-  enterRoom(room: RoomState): void;
+  spectateRoom(code: string): Promise<void>;
+  enterRoom(room: RoomState, role?: RoomRole): void;
   refreshMatch(matchId: string): Promise<void>;
   toggleReady(): void;
   rematch(): Promise<void>;
@@ -138,6 +165,8 @@ interface AppState {
 let socket: MatchSocket | null = null;
 let bootPromise: Promise<void> | null = null;
 let joinedRoomCode: string | null = null;
+let joinedRoomRole: RoomRole = "player";
+let pendingLeave: { code: string; promise: Promise<void> } | null = null;
 let actionTimer: number | null = null;
 let roomBusyTimer: number | null = null;
 let noticeTimer: number | null = null;
@@ -189,6 +218,12 @@ function errorMessage(err: unknown): string {
   return "Something went wrong at the table.";
 }
 
+async function waitForPendingLeave(code: string): Promise<void> {
+  if (pendingLeave?.code === code) {
+    await pendingLeave.promise;
+  }
+}
+
 
 export const useAppStore = create<AppState>()((set, get) => {
   function applyObservation(observation: MatchObservation): void {
@@ -223,6 +258,11 @@ export const useAppStore = create<AppState>()((set, get) => {
   }
 
   function handleRoomUpdate(room: RoomState): void {
+    if (joinedRoomCode && room.code !== joinedRoomCode) {
+      // A late frame from a room this browser already left must not pull the
+      // player or spectator into the old table after a rejoin elsewhere.
+      return;
+    }
     if (
       ignoredRoomCode === room.code &&
       get().room === null &&
@@ -297,8 +337,10 @@ export const useAppStore = create<AppState>()((set, get) => {
         return;
       }
       case "match:emote": {
+        const room = get().room;
         const observation = get().observation;
-        if (!get().room || !observation) return;
+        if (!room || !observation) return;
+        if (frame.matchId && frame.matchId !== observation.matchId) return;
         if (
           getPresentationSettings().emotesMuted &&
           frame.side !== observation.viewerSide
@@ -329,11 +371,14 @@ export const useAppStore = create<AppState>()((set, get) => {
           socket?.stop();
           socket = null;
           joinedRoomCode = null;
+          joinedRoomRole = "player";
+          writeRoomRole(null);
           window.localStorage.removeItem(ROOM_STORAGE_KEY);
           set({
             authStatus: "anon",
             user: null,
             room: null,
+            roomRole: null,
             observation: null,
             events: [],
             selection: null,
@@ -361,9 +406,12 @@ export const useAppStore = create<AppState>()((set, get) => {
           frame.code === "ROOM_CLOSED"
         ) {
           joinedRoomCode = null;
+          joinedRoomRole = "player";
+          writeRoomRole(null);
           window.localStorage.removeItem(ROOM_STORAGE_KEY);
           set({
             room: null,
+            roomRole: null,
             observation: null,
             events: [],
             selection: null,
@@ -381,10 +429,13 @@ export const useAppStore = create<AppState>()((set, get) => {
         }
         if (get().restoringRoom) {
           joinedRoomCode = null;
+          joinedRoomRole = "player";
+          writeRoomRole(null);
           window.localStorage.removeItem(ROOM_STORAGE_KEY);
           set({
             restoringRoom: false,
             room: null,
+            roomRole: null,
             observation: null,
             events: [],
             selection: null,
@@ -408,20 +459,27 @@ export const useAppStore = create<AppState>()((set, get) => {
       onOpen: () => {
         const roomCode = joinedRoomCode ?? get().room?.code ?? null;
         if (roomCode) {
-          socket?.send({ type: "room:join", roomCode, role: "player" });
+          socket?.send({
+            type: "room:join",
+            roomCode,
+            role: joinedRoomRole,
+          });
         }
       },
       onFatal: (code, reason) => {
         socket = null;
         joinedRoomCode = null;
+        joinedRoomRole = "player";
         ignoredRoomCode = null;
         clearRestoreTimer();
         clearPendingAction();
+        writeRoomRole(null);
         window.localStorage.removeItem(ROOM_STORAGE_KEY);
         set({
           authStatus: "anon",
           user: null,
           room: null,
+          roomRole: null,
           observation: null,
           events: [],
           selection: null,
@@ -452,6 +510,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (!get().restoringRoom) return;
       ignoredRoomCode = roomCode;
       joinedRoomCode = null;
+      joinedRoomRole = "player";
+      writeRoomRole(null);
       window.localStorage.removeItem(ROOM_STORAGE_KEY);
       socket?.stop();
       socket = null;
@@ -459,6 +519,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       set({
         restoringRoom: false,
         room: null,
+        roomRole: null,
         observation: null,
         events: [],
         selection: null,
@@ -479,8 +540,12 @@ export const useAppStore = create<AppState>()((set, get) => {
     joinedRoomCode = restoreRoom
       ? window.localStorage.getItem(ROOM_STORAGE_KEY)
       : null;
+    joinedRoomRole = restoreRoom ? readRoomRole() : "player";
     ignoredRoomCode = null;
-    if (!restoreRoom) window.localStorage.removeItem(ROOM_STORAGE_KEY);
+    if (!restoreRoom) {
+      writeRoomRole(null);
+      window.localStorage.removeItem(ROOM_STORAGE_KEY);
+    }
     set({
       authStatus: "authed",
       user,
@@ -489,6 +554,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       notice: null,
       restoringRoom: Boolean(restoreRoom && joinedRoomCode),
       room: null,
+      roomRole: joinedRoomCode ? joinedRoomRole : null,
       observation: null,
       events: [],
       selection: null,
@@ -529,6 +595,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     selectedDeckId: null,
     rooms: [],
     room: null,
+    roomRole: null,
     observation: null,
     events: [],
     selection: null,
@@ -588,9 +655,11 @@ export const useAppStore = create<AppState>()((set, get) => {
       socket?.stop();
       socket = null;
       joinedRoomCode = null;
+      joinedRoomRole = "player";
       ignoredRoomCode = null;
       clearRestoreTimer();
       clearPendingAction();
+      writeRoomRole(null);
       window.localStorage.removeItem(ROOM_STORAGE_KEY);
       try {
         await api.logout();
@@ -606,6 +675,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         restoringRoom: false,
         rooms: [],
         room: null,
+        roomRole: null,
         observation: null,
         events: [],
         selection: null,
@@ -732,7 +802,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         return;
       }
       const { room } = await api.createRoom(deckId);
-      get().enterRoom(room);
+      get().enterRoom(room, "player");
     },
 
     joinRoom: async (code) => {
@@ -741,19 +811,26 @@ export const useAppStore = create<AppState>()((set, get) => {
         notify("error", "Enter the room code.");
         return;
       }
+      await waitForPendingLeave(trimmed);
       const { room } = await api.joinRoom(
         trimmed,
         get().selectedDeckId ?? undefined,
       );
-      get().enterRoom(room);
+      get().enterRoom(room, "player");
     },
 
-    enterRoom: (room) => {
-      joinedRoomCode = room.code;
-      ignoredRoomCode = null;
-      clearRestoreTimer();
-      clearPendingAction();
-      window.localStorage.setItem(ROOM_STORAGE_KEY, room.code);
+    spectateRoom: async (code) => {
+      const trimmed = code.trim().toUpperCase();
+      if (trimmed.length === 0) {
+        notify("error", "Enter the room code to watch.");
+        return;
+      }
+      await waitForPendingLeave(trimmed);
+      const { room } = await api.spectateRoom(trimmed);
+      get().enterRoom(room, "spectator");
+    },
+
+    enterRoom: (room, role = "player") => {
       const user = get().user;
       const own =
         room.p1?.userId === user?.id
@@ -761,14 +838,27 @@ export const useAppStore = create<AppState>()((set, get) => {
           : room.p2?.userId === user?.id
             ? room.p2
             : null;
+      const effectiveRole: RoomRole = own ? "player" : role;
+      joinedRoomCode = room.code;
+      joinedRoomRole = effectiveRole;
+      ignoredRoomCode = null;
+      clearRestoreTimer();
+      clearPendingAction();
+      window.localStorage.setItem(ROOM_STORAGE_KEY, room.code);
+      writeRoomRole(effectiveRole);
       if (own?.deckId) writeSelectedDeckId(user?.id, own.deckId);
       set({
         room,
+        roomRole: effectiveRole,
         restoringRoom: false,
         selection: null,
         ...(own?.deckId ? { selectedDeckId: own.deckId } : {}),
       });
-      socket?.send({ type: "room:join", roomCode: room.code, role: "player" });
+      socket?.send({
+        type: "room:join",
+        roomCode: room.code,
+        role: effectiveRole,
+      });
       if (room.matchId) void get().refreshMatch(room.matchId);
     },
 
@@ -829,6 +919,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         const result = await api.rematch(room.code);
         set({
           room: result.room,
+          roomRole: "player",
           observation: null,
           events: [],
           selection: null,
@@ -843,46 +934,88 @@ export const useAppStore = create<AppState>()((set, get) => {
     leaveRoom: async () => {
       const room = get().room;
       const code = room?.code ?? joinedRoomCode;
-      ignoredRoomCode = code;
-      joinedRoomCode = null;
-      clearRestoreTimer();
-      clearPendingAction();
-      clearRoomBusyTimer();
-      window.localStorage.removeItem(ROOM_STORAGE_KEY);
-      set({
-        room: null,
-        observation: null,
-        events: [],
-        selection: null,
-        actionPending: false,
-        roomBusy: false,
-        restoringRoom: false,
-        emoteBubbles: [],
-      });
-      // Detach this browser immediately. A new socket has no current room, so
-      // later broadcasts cannot pull the player back while the leave request is
-      // being processed.
-      socket?.stop();
-      socket = null;
-      connectSocket();
-      if (code) {
+      if (!code) {
+        ignoredRoomCode = null;
+        joinedRoomCode = null;
+        joinedRoomRole = "player";
+        writeRoomRole(null);
+        window.localStorage.removeItem(ROOM_STORAGE_KEY);
+        set({
+          room: null,
+          roomRole: null,
+          observation: null,
+          events: [],
+          selection: null,
+          actionPending: false,
+          roomBusy: false,
+          restoringRoom: false,
+          emoteBubbles: [],
+        });
+        return;
+      }
+      if (pendingLeave?.code === code) {
+        await pendingLeave.promise;
+        return;
+      }
+
+      const leavePromise = (async () => {
         try {
           await api.leaveRoom(code);
         } catch (err) {
-          if (err instanceof ApiError && err.code === "MATCH_IN_PROGRESS") {
+          if (
+            err instanceof ApiError &&
+            (err.code === "MATCH_IN_PROGRESS" || err.code === "MATCH_STARTING")
+          ) {
+            // The server refused to abandon an active match. Keep the room,
+            // the remembered code and the observation so this browser can
+            // recover instead of discarding its only way back to the table.
             notify(
               "info",
-              "You left the table view, but your active match remains on the server.",
+              "An active match cannot be left. Your seat and your way back are kept.",
             );
-          } else if (!(err instanceof ApiError && err.status === 404)) {
+            const current = get().room;
+            if (current?.matchId) void get().refreshMatch(current.matchId);
+            return;
+          }
+          if (!(err instanceof ApiError && err.status === 404)) {
             notify(
               "error",
-              "Could not reach the table; this browser is detached, but your seat may remain.",
+              "Could not leave the table. Your seat is still connected; try again.",
             );
+            return;
           }
         }
+
+        ignoredRoomCode = code;
+        joinedRoomCode = null;
+        joinedRoomRole = "player";
+        clearRestoreTimer();
+        clearPendingAction();
+        clearRoomBusyTimer();
+        writeRoomRole(null);
+        window.localStorage.removeItem(ROOM_STORAGE_KEY);
+        set({
+          room: null,
+          roomRole: null,
+          observation: null,
+          events: [],
+          selection: null,
+          actionPending: false,
+          roomBusy: false,
+          restoringRoom: false,
+          emoteBubbles: [],
+        });
+        // The server detached this connection from the room before answering.
+        // Keep the socket open for lobby traffic and future joins.
+        void get().refreshRooms().catch(() => undefined);
+      })();
+
+      pendingLeave = { code, promise: leavePromise };
+      try {
+        await leavePromise;
+      } finally {
+        if (pendingLeave?.promise === leavePromise) pendingLeave = null;
       }
-      void get().refreshRooms().catch(() => undefined);
     },
 
     sendAction: async (action) => {

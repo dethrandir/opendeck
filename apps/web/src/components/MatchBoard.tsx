@@ -967,20 +967,32 @@ function ResultOverlay({ observation }: { observation: MatchObservation }) {
           ))}
         </div>
         <div className="result-actions">
+          {viewerSide !== "spectator" ? (
+            <button
+              type="button"
+              className="button button-primary"
+              data-testid="rematch"
+              autoFocus
+              onClick={() => void rematch()}
+            >
+              Rematch
+            </button>
+          ) : null}
           <button
             type="button"
-            className="button button-primary"
-            data-testid="rematch"
-            autoFocus
-            onClick={() => void rematch()}
+            className={viewerSide === "spectator" ? "button button-primary" : "button button-outline"}
+            data-testid={viewerSide === "spectator" ? "spectator-exit" : "result-leave"}
+            autoFocus={viewerSide === "spectator"}
+            onClick={leaveRoom}
           >
-            Rematch
-          </button>
-          <button type="button" className="button button-outline" onClick={leaveRoom}>
-            Return to lobby
+            {viewerSide === "spectator" ? "Back to the lobby" : "Return to lobby"}
           </button>
         </div>
-        <p className="result-foot">Stats are recorded. The table is yours for a rematch.</p>
+        <p className="result-foot">
+          {viewerSide === "spectator"
+            ? "Hands stayed hidden. You can find another live table in the lobby."
+            : "Stats are recorded. The table is yours for a rematch."}
+        </p>
       </section>
     </div>
   );
@@ -995,6 +1007,7 @@ export function MatchBoard({ observation }: { observation: MatchObservation }) {
   const sendAction = useAppStore((state) => state.sendAction);
   const actionPending = useAppStore((state) => state.actionPending);
   const emoteBubbles = useAppStore((state) => state.emoteBubbles);
+  const leaveRoom = useAppStore((state) => state.leaveRoom);
   const viewerSide = observation.viewerSide;
   const ownSide: OwnSide = viewerSide === "spectator" ? null : viewerSide;
   const topSide: SideKey = ownSide === "p2" ? "p1" : "p2";
@@ -1206,6 +1219,14 @@ export function MatchBoard({ observation }: { observation: MatchObservation }) {
         <span className="match-room-chip">
           Room <strong data-testid="room-code">{room?.code ?? "—"}</strong>
         </span>
+        <button
+          type="button"
+          className="text-button"
+          data-testid="match-leave"
+          onClick={() => void leaveRoom()}
+        >
+          {ownSide ? "Leave table" : "Exit spectating"}
+        </button>
         <MatchSettings />
       </AppHeader>
 
@@ -1356,7 +1377,7 @@ export function MatchBoard({ observation }: { observation: MatchObservation }) {
             </section>
           )}
 
-          {observation.phase === "playing" ? (
+          {observation.phase === "playing" && ownSide ? (
             <ActionBar
               observation={observation}
               ownSide={ownSide}
@@ -1445,11 +1466,13 @@ export function MatchBoard({ observation }: { observation: MatchObservation }) {
 
       <footer className="match-foot">
         <span>
-          {passAction
-            ? "Pass is available."
-            : endTurnAction
-              ? "End turn is available."
-              : "Your options update with the server."}
+          {!ownSide
+            ? "Watching in real time. Both hands stay private."
+            : passAction
+              ? "Pass is available."
+              : endTurnAction
+                ? "End turn is available."
+                : "Your options update with the server."}
         </span>
         <span>
           <Flame size={12} /> {observation.turnActionTaken ? "Action taken" : "Open turn"}

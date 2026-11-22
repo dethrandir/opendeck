@@ -613,9 +613,12 @@ export class MatchOrchestrator {
     if (room.hostUserId === user.id) {
       room.hostUserId = room.p1?.userId ?? room.p2?.userId ?? "";
     }
-    // Readiness from the old seating arrangement must not survive a seat change.
-    if (room.p1) room.p1.ready = false;
-    if (room.p2) room.p2.ready = false;
+    // Readiness belongs to the players. A spectator leaving must not unready
+    // either seat or delay a match that was already locked in.
+    if (isPlayer) {
+      if (room.p1) room.p1.ready = false;
+      if (room.p2) room.p2.ready = false;
+    }
 
     this.detachUserFromRoom(normalized, user.id);
     if (room.spectators.length !== beforeSpectators || isPlayer) {

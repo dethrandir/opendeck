@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Copy, Crown, Swords } from "lucide-react";
+import { Check, Copy, Crown, Eye, Swords } from "lucide-react";
 import type { CardDefinition, RoomParticipant } from "@opendeck/shared";
 import { cardPortraitUrl } from "../game.js";
 import { useAppStore } from "../store.js";
@@ -64,6 +64,7 @@ function SeatCard({
 
 export function RoomScreen() {
   const room = useAppStore((state) => state.room);
+  const roomRole = useAppStore((state) => state.roomRole);
   const user = useAppStore((state) => state.user);
   const cards = useAppStore((state) => state.cards);
   const decks = useAppStore((state) => state.decks);
@@ -82,6 +83,7 @@ export function RoomScreen() {
       : room.p2?.userId === user?.id
         ? room.p2
         : null;
+  const isSpectator = ownSeat === null || roomRole === "spectator";
 
   async function copyCode() {
     try {
@@ -96,18 +98,30 @@ export function RoomScreen() {
   return (
     <div className="app-shell" data-testid="room-screen">
       <AppHeader>
-        <button type="button" className="text-button" onClick={leaveRoom}>
+        <button
+          type="button"
+          className="text-button"
+          data-testid="room-leave"
+          onClick={leaveRoom}
+        >
           Leave table
         </button>
       </AppHeader>
       <main className="room-screen">
         <section className="room-banner">
           <div>
-            <p className="eyebrow">Private table</p>
-            <h1>Ready the hand. Hold the line.</h1>
+            <p className="eyebrow">
+              {isSpectator ? "Spectator lobby" : "Private table"}
+            </p>
+            <h1>
+              {isSpectator
+                ? "Watch the table. Keep every hand private."
+                : "Ready the hand. Hold the line."}
+            </h1>
             <p>
-              Both players pick a deck and ready up. The server shuffles, deals,
-              and opens the mulligan.
+              {isSpectator
+                ? "You are watching this private table. Both hands stay hidden; the board opens when the match begins."
+                : "Both players pick a deck and ready up. The server shuffles, deals, and opens the mulligan."}
             </p>
           </div>
           <div className="room-code-block">
@@ -146,69 +160,109 @@ export function RoomScreen() {
           />
         </section>
 
-        <div className="room-lower">
-          <section className="paper-panel room-decks" aria-labelledby="room-decks-heading">
-            <div className="panel-heading">
-              <div>
-                <p className="eyebrow">Your loadout</p>
-                <h2 id="room-decks-heading">Choose before the deal</h2>
-              </div>
-              {ownSeat ? (
-                <span className="ready-stamp is-on">
-                  <Crown size={12} />
-                  {ownSeat.ready ? "Locked in" : "Choosing"}
-                </span>
-              ) : null}
-            </div>
-            <div className="room-deck-list">
-              {decks.map((deck) => (
-                <DeckChoice
-                  key={deck.id}
-                  deck={deck}
-                  leader={cards[deck.leaderCardId]}
-                  selected={deck.id === (ownSeat?.deckId ?? selectedDeckId)}
-                  variant="room"
-                  onSelect={() => selectDeck(deck.id)}
-                />
-              ))}
-            </div>
-          </section>
-
-          <aside className="paper-panel room-ready-panel">
-            <p className="eyebrow">Table status</p>
-            <h2>
-              {room.p1?.ready && room.p2?.ready
-                ? "Opening the match…"
-                : !room.p2
-                  ? "Waiting for a challenger"
-                  : "Waiting for both to ready"}
-            </h2>
-            <p>
-              {!room.p2
-                ? `Share room code ${room.code}. The second seat stays open until someone joins.`
-                : !room.p1?.ready || !room.p2?.ready
-                  ? "Both seats must lock in with a deck. Ready up when your hand is set."
-                  : "The server is shuffling and dealing. Watch this space."}
-            </p>
-            <button
-              type="button"
-              className={`button ${ownSeat?.ready ? "button-outline" : "button-primary"} ready-button`}
-              data-testid="ready"
-              disabled={!ownSeat || !room.p2 || roomBusy}
-              onClick={toggleReady}
+        {isSpectator ? (
+          <div className="room-lower is-spectator">
+            <section
+              className="paper-panel room-ready-panel spectator-room-panel"
+              data-testid="room-spectator"
+              aria-labelledby="spectator-heading"
             >
-              {ownSeat?.ready ? "Unready" : roomBusy ? "Locking in…" : "Ready up"}
-            </button>
-            <div className="room-ready-foot">
-              <span>
-                Mode: <strong>{room.mode === "pvp" ? "PvP" : "Bot"}</strong>
-              </span>
-              <span>
-                Seat: <strong>{ownSeat?.side?.toUpperCase() ?? "—"}</strong>
-              </span>
-            </div>
-          </aside>
-        </div>
+              <p className="eyebrow">Spectator view</p>
+              <h2 id="spectator-heading">The table is not yours to move.</h2>
+              <p>
+                You can watch the seats, the room status and the live board once
+                the match starts. Neither player&apos;s hand is shown, and no
+                ready, deck or card control is offered to a spectator.
+              </p>
+              <p className="spectator-table-line">
+                <Eye size={15} aria-hidden="true" />
+                {room.spectators.length === 1
+                  ? "You are the only spectator."
+                  : `${room.spectators.length} spectators are watching.`}
+              </p>
+              <button
+                type="button"
+                className="button button-outline ready-button"
+                data-testid="spectator-exit"
+                onClick={leaveRoom}
+              >
+                Leave table
+              </button>
+              <div className="room-ready-foot">
+                <span>
+                  Mode: <strong>{room.mode === "pvp" ? "PvP" : "Bot"}</strong>
+                </span>
+                <span>
+                  Status: <strong>{room.status === "waiting" ? "Waiting" : "Live"}</strong>
+                </span>
+              </div>
+            </section>
+          </div>
+        ) : (
+          <div className="room-lower">
+            <section className="paper-panel room-decks" aria-labelledby="room-decks-heading">
+              <div className="panel-heading">
+                <div>
+                  <p className="eyebrow">Your loadout</p>
+                  <h2 id="room-decks-heading">Choose before the deal</h2>
+                </div>
+                {ownSeat ? (
+                  <span className="ready-stamp is-on">
+                    <Crown size={12} />
+                    {ownSeat.ready ? "Locked in" : "Choosing"}
+                  </span>
+                ) : null}
+              </div>
+              <div className="room-deck-list">
+                {decks.map((deck) => (
+                  <DeckChoice
+                    key={deck.id}
+                    deck={deck}
+                    leader={cards[deck.leaderCardId]}
+                    selected={deck.id === (ownSeat?.deckId ?? selectedDeckId)}
+                    variant="room"
+                    onSelect={() => selectDeck(deck.id)}
+                  />
+                ))}
+              </div>
+            </section>
+
+            <aside className="paper-panel room-ready-panel">
+              <p className="eyebrow">Table status</p>
+              <h2>
+                {room.p1?.ready && room.p2?.ready
+                  ? "Opening the match…"
+                  : !room.p2
+                    ? "Waiting for a challenger"
+                    : "Waiting for both to ready"}
+              </h2>
+              <p>
+                {!room.p2
+                  ? `Share room code ${room.code}. The second seat stays open until someone joins.`
+                  : !room.p1?.ready || !room.p2?.ready
+                    ? "Both seats must lock in with a deck. Ready up when your hand is set."
+                    : "The server is shuffling and dealing. Watch this space."}
+              </p>
+              <button
+                type="button"
+                className={`button ${ownSeat?.ready ? "button-outline" : "button-primary"} ready-button`}
+                data-testid="ready"
+                disabled={!ownSeat || !room.p2 || roomBusy}
+                onClick={toggleReady}
+              >
+                {ownSeat?.ready ? "Unready" : roomBusy ? "Locking in…" : "Ready up"}
+              </button>
+              <div className="room-ready-foot">
+                <span>
+                  Mode: <strong>{room.mode === "pvp" ? "PvP" : "Bot"}</strong>
+                </span>
+                <span>
+                  Seat: <strong>{ownSeat?.side?.toUpperCase() ?? "—"}</strong>
+                </span>
+              </div>
+            </aside>
+          </div>
+        )}
       </main>
     </div>
   );
