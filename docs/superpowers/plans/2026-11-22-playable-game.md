@@ -23,6 +23,9 @@ Private hand information; player identity across refresh; legal targeting; two i
 
 ### Task 2: Player panels and match presentation
 
+- [ ] Implement the four rarity treatments from `docs/GAME_DESIGN.md` in both deck preview and board cards. Verify all four remain distinguishable with particles disabled and that effects do not intercept targeting.
+
+- [ ] Support units without an ability or Lua script; migrate and rebalance starter decks with both plain and skilled units. Apply the agreed deck-building cap `floor(cardIds.length * 2 / 5)` to copies of units with abilities; exclude the separately selected leader. Show the used/allowed count in the builder; verify both presets, the 6/7 boundary at 15 cards, and larger deck sizes. Preserve the existing shuffled draw and mulligan.
 - [ ] Implement the remaining phase 3 items against the existing server: deck builder, stats/profile, admin/keys navigation, spectating, rematch, emotes, animation, VFX and audio with mute and reduced-motion options.
 - [ ] Exercise saving and playing a custom deck, spectator privacy, emotes, match history and low-effects controls. Update docs and commit.
 

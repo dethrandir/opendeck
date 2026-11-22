@@ -75,7 +75,7 @@ packs/
 - `row`: `"melee" | "ranged" | "any"` (for `unit`/`artifact`).
 - `provisionBonus`: Integer (only for `leader`, added to base provision budget).
 - `keywords`: Optional starting keywords on play, e.g. `["spy"]`, `["resilience"]`, `["shield"]`, `["doomed"]`, `["immune"]`.
-- `ability`:
+- `ability`: Omit on a strength-only unit; also omit its gameplay `script` and starting keywords. Tags, portrait, frame and cosmetic effects do not make a unit skilled. Declare the ability on units with intrinsic gameplay effects, including keyword-only units, so the deck validator can count every copy consistently. Specials, artifacts and leaders declare their defining effect.
   - `trigger`: `"deploy" | "order" | "passive" | "engine" | "none"`.
   - `name`: Display name.
   - `description`: Plain-text description (rendered in UI **and** sent to Bot/LLM observations!).

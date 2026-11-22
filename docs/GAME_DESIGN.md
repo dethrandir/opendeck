@@ -13,7 +13,8 @@
   - Round 1: Draw **10 cards**, up to **3 mulligans**.
   - Round 2: Draw **3 cards**, up to **2 mulligans**.
   - Round 3: Draw **3 cards**, up to **2 mulligans**.
-  - Hand size cap is **10**; any draw above 10 converts into +1 extra mulligan for that round.
+- Hand size cap is **10**; any draw above 10 converts into +1 extra mulligan for that round.
+- Draw from the shuffled deck without weighting or guarantees for abilities or rarity. Players shape their opening hand through deck construction and mulligans.
 - **Turn Structure:**
   1. **Turn Start:** Decrement active cooldowns, tick `bleeding` (-1 power) and `vitality` (+1 power), fire `on_turn_start` hooks.
   2. **Action Phase:**
@@ -23,9 +24,10 @@
   3. **Turn End:** Fire `on_turn_end` hooks and recompute continuous `on_passive` auras.
   4. **Round Resolution:** When both players have passed, compare total board power (`melee + ranged`). Highest score wins the round crown (tie = both). Non-`resilience` units move to graveyard (`doomed` cards are banished instead).
 
-## 3. Card Design Philosophy: Single Primary Ability + Leader
+## 3. Card Design Philosophy: Strength, Abilities & Leaders
 To keep matches fast, readable, and easy to balance/author:
-- **Standard Cards (`unit`, `special`, `artifact`):** Each card is designed around **one clear primary ability** (e.g., `deploy`, `order`, `passive`, or `engine`). The engine technically allows multiple Lua hooks for special edge cases, but standard UI & pack conventions center on a single crisp ability.
+- **Units:** A unit can contribute strength alone or have one clear primary ability. Price plain units for dependable board power; skilled units trade some of that certainty for timing, targeting or synergy. Rarity does not require an ability.
+- **Specials and artifacts:** Each has a defining effect. Several Lua hooks may implement one effect.
 - **Leader Cards (`leader`):** Each deck has 1 Leader sitting beside the board. Leaders provide a `provisionBonus` (e.g., `+15` on top of base `150` provision) and a signature Leader ability (charges or cooldown).
 - **Tag Synergies (`tags`):** Cards carry freeform string tags (e.g. `["historical", "soviet"]`, `["fantasy", "wizard"]`, `["meme"]`). Lua scripts can query board/hand/graveyard by tags, enabling tribal synergies without hardcoding factions into the engine.
 
@@ -57,10 +59,12 @@ Plus arbitrary per-card `meta` key-value state accessible to Lua scripts.
 - Pack-provided **Preset Decks** are available to all users out of the box.
 - Every user can create, edit, clone, and delete **custom decks** in the Deck Builder:
   - Minimum **15 cards** in demo mode / **25 cards** in standard mode (configurable per server/pack ruleset; MVP default min 15 cards so demo packs play immediately while supporting full 25-card rules).
-  - Total card `provision` <= `baseProvision (150) + leader.provisionBonus`.
+- Total card `provision` <= `baseProvision (150) + leader.provisionBonus`.
+- Skilled units may occupy at most **40%** of deck slots, rounded down. Count each copy, not each distinct name. Specials, artifacts and plain units contribute to deck size but do not consume skilled-unit slots. The separately selected leader counts toward neither number. A 15-card deck allows 6 skilled units, an 18-card deck allows 7 and a 25-card deck allows 10.
   - Max copies per card: `1` for `legendary`/`epic` (Gold), `2` for `rare`/`common` (Bronze).
 
 ## 6. Social & Troll Experience
+- **Rarity at the table:** Common cards use a simple matte frame; rare cards have etched corners and a short glint; epic cards have a layered frame and drifting motes; legendary cards have an ornate foil frame and a brief particle flourish on entry. The frame silhouette and rarity label stay legible with motion or particles disabled. Cosmetic effects never conceal power, targets or the next legal action.
 - **Clash Royale-Style Emotes:** Dedicated quick emote drawer with animated images/GIFs + overlapping sound effects. Supports burst spam (e.g. 5 emotes / 3s) with a one-click **Mute Emotes** toggle for opponents.
 - **Card Voice Lines & SFX:** Cards can play custom `.mp3`/`.ogg` clips on `play`, `active`, or `destroy`.
 - **Spectator Mode:** Friends in a room can spectate live matches and send unobtrusive spectator reactions.

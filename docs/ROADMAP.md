@@ -16,7 +16,8 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 - [x] `packages/shared`: Zod schemas for cards, packs, decks, match observations, `legalActions`, WS frames, stats, and meta-game models
 - [x] `packages/engine` TDD suite:
   - [x] Pack loader & validator (`packs/starter-chaos` loads cleanly)
-  - [x] Deck validator (provision budget, card copy limits, leader bonus)
+- [x] Deck validator (provision budget, card copy limits, leader bonus)
+- [ ] Plain units without abilities/scripts; skilled-unit cap `floor(0.4 × deck size)`, excluding leaders; balance and validate both starter presets
   - [x] Core Gwent loop (mulligan, play unit/special/artifact, 2 rows, neighbors, turn start/end, pass, Best-of-3 round resolution, resilience, doomed)
   - [x] Layered power & aura calculation (`basePower + boost - damage + auraModifier`, armor, shield, lock, bleeding, vitality, immune, spy)
   - [x] `wasmoon` Lua 5.4 sandbox execution, tag queries (`ctx:units({ tag = ... })`), VFX/SFX events, timeout/error isolation
@@ -41,9 +42,10 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 - [ ] Navigation shell (Lobby, Deck Builder, Profile & Stats Panel, Sandbox, Admin Panel, API Keys)
 - [ ] Modern Gwent Match Board (PC + Landscape mobile layout, 3D tilt/foil cards, drag-and-drop & tap targeting, Framer Motion card flight)
 - [ ] Three.js transparent WebGL VFX & ambient table layer (toggleable for low-end devices)
+- [ ] Four distinct rarity frames and glint/particle treatments, with readable static variants for reduced motion
 - [ ] Howler/WebAudio engine (overlapping card voice lines + spammable emote SFX)
 - [ ] Clash Royale emote drawer + Mute opponent toggle + Animated Match Log + Spectator HUD
-- [ ] Deck Builder (Leader selector, Provision meter, tag/rarity search, card preview)
+- [ ] Deck Builder (leader selector, provision and skilled-unit slot counters, tag/rarity search, card preview)
 - [ ] User Stats & Profile Panel (win rate, streaks, top cards, rivalries, match history)
 
 ## Faz 4 — Solo Sandbox, Bot/LLM SDK & Docker Deployment
