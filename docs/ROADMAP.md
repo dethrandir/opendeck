@@ -61,6 +61,8 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 - [ ] User Stats & Profile Panel (win rate, streaks, top cards, rivalries, match history)
 
 ## Faz 4 — Solo Sandbox, Bot/LLM SDK & Docker Deployment
+- [ ] Durable, versioned records of all server-hosted PvP, PvE and sandbox episodes, including interrupted games; private JSONL dataset export and replay verification
+- [ ] Private owner playtest of the release candidate; public launch requires explicit approval after play
 - [x] Built-in strategic PvE opponent: deterministic utility scorer with bounded lookahead over legal row/target/mulligan/pass/order/leader choices, balancing crowns, round outcomes, hand cards and leader charges using only player-visible observations. Verify with targeted decisions, legality/hidden-information checks and a paired seeded benchmark against the heuristic baseline; report decision latency and outcomes.
 - [x] Solo Sandbox UI (control both sides or play vs Bot, card spawner, live Lua log console, `/packs` hot-reload)
   - [x] REST-only authenticated panel, refresh recovery, both seats or strategic/heuristic/random bot, legal actions, card spawner, Lua log/error console, reset and administrator-only pack hot reload

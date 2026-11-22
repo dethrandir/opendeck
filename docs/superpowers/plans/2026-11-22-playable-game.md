@@ -40,5 +40,9 @@ Private hand information; player identity across refresh; legal targeting; two i
 
 ### Task 4: External bot tooling and final verification
 
+- [ ] Record every server-hosted game from creation, including human PvP, PvE, and sandbox games. Give rematches and sandbox resets distinct episode IDs. Persist a versioned initial state (seed, rules/engine build, content manifest, decks, seat roles and bot policy), ordered accepted actions including sandbox interventions, resulting events, per-seat observations/legal choices at decision time, and terminal scores/outcome or explicit interruption reason. Persist incrementally so an abandoned game or process restart leaves a usable, labelled partial episode. Keep sandbox experiments separate from ranked/player stats.
+- [ ] Provide an administrator-only, versioned JSONL dataset export with pseudonymous player IDs, no usernames, credentials or session data. Separate privileged replay truth from each seat's visible information. Verify against a real PvP, bot and sandbox episode, restart mid-match, and reconstruct a completed episode against its recorded rules/content.
+
 - [ ] Complete API scopes, OpenAPI contracts, TypeScript SDK and Python examples; test against the running service. Reconcile missing test coverage and roadmap entries with the original specs.
 - [ ] Run workspace checks, browser and integration suites, production build and whole-branch review. Merge locally following successful verification.
+- [ ] Hand the release candidate to the owner for a private local playtest, with an entry URL and a ready-to-play account/deck. Keep the public deployment stopped until the owner plays and explicitly approves this build for release.
