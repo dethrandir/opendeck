@@ -16,9 +16,10 @@ Private hand information; player identity across refresh; legal targeting; two i
 
 ### Task 1: Playable browser match
 
-- [ ] Establish a meaningful failing web integration check. Build the React/Vite entry point under `apps/web`, cookie-authenticated API client, WebSocket sync and dev proxy.
-- [ ] Implement login, registration and pending status; lobby, preset deck selection, create/join/ready; real two-player board, mulligan, legal card/target/row selection, pass, round and match results. Reconnect and recover current state on refresh. Use the existing card portraits, responsive layout and accessible controls.
-- [ ] Verify two separate authenticated players finish a real match through the UI; run build, typecheck and relevant tests. Document local startup and limitations, commit the slice.
+- [x] Establish a meaningful failing web integration check. Build the React/Vite entry point under `apps/web`, cookie-authenticated API client, WebSocket sync and dev proxy.
+- [x] Implement login, registration and pending status; lobby, preset deck selection, create/join/ready; real two-player board, mulligan, legal card/target/row selection, pass, round and match results. Reconnect and recover current state on refresh. Use the existing card portraits, responsive layout and accessible controls.
+- [x] Verify two separate authenticated players finish a real match through the UI; run build, typecheck and relevant tests. Document local startup and limitations, commit the slice.
+  - Verified with `pnpm test:e2e:web` (two independent browser contexts, mid-match reload, full match, rematch). See `.superpowers/sdd/2026-11-22-playable-game/task-1-report.md`.
 
 ### Task 2: Player panels and match presentation
 

@@ -4,6 +4,8 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 
 **Current milestone: playable browser PvP.** Use the existing server and engine to take two players from sign-in through a completed match. Then finish deck building, player panels, audiovisual polish, sandbox and deployment. External bot tooling follows the player experience.
 
+**Verified 2026-11-22 — Task 1 browser slice:** `@opendeck/web` now provides cookie-authenticated sign-in, invite/pending registration, lobby, preset decks, create/join/ready, a responsive two-player board with mulligan, legal row/target actions, pass, rounds, results and refresh recovery. `pnpm test:e2e:web` drives two independent browser players through a real match and a mid-match reload. Details and limitations are in `README.md` and `.superpowers/sdd/2026-11-22-playable-game/task-1-report.md`.
+
 ## Faz 0 — Repo Foundation, Docs & Starter Content Pack
 - [x] Game Design, Content Pack Spec, Architecture & API docs
 - [x] Monorepo setup (`pnpm` workspaces, TypeScript, Vitest)
@@ -35,7 +37,7 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 - [ ] OpenAPI 3.1 docs + Bot REST/WS integration tests
 
 ## Faz 3 — Web Frontend, Gwent Board, Three.js VFX, Audio & User Panel
-- [ ] Auth screen (Login / Invite Registration / Pending Approval notice)
+- [x] Auth screen (Login / Invite Registration / Pending Approval notice)
 - [ ] Navigation shell (Lobby, Deck Builder, Profile & Stats Panel, Sandbox, Admin Panel, API Keys)
 - [ ] Modern Gwent Match Board (PC + Landscape mobile layout, 3D tilt/foil cards, drag-and-drop & tap targeting, Framer Motion card flight)
 - [ ] Three.js transparent WebGL VFX & ambient table layer (toggleable for low-end devices)
