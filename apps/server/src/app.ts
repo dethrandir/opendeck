@@ -7,7 +7,11 @@ import rateLimit from "@fastify/rate-limit";
 import swagger from "@fastify/swagger";
 import websocket from "@fastify/websocket";
 import type { PackRegistry } from "@opendeck/engine";
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, {
+  type FastifyInstance,
+  type FastifyRequest,
+  type FastifyServerOptions,
+} from "fastify";
 import { AuthService } from "./auth/auth-service.js";
 import { loadConfig, type ServerConfig } from "./config.js";
 import { openDatabase, runMigrations } from "./db/database.js";
@@ -61,7 +65,48 @@ export interface BuildAppOptions {
   config?: Partial<ServerConfig>;
   db?: DatabaseSync;
   registry?: PackRegistry;
-  logger?: boolean;
+  logger?: FastifyServerOptions["logger"];
+}
+
+function removeQuery(url: string): string {
+  const queryStart = url.indexOf("?");
+  return queryStart === -1 ? url : url.slice(0, queryStart);
+}
+
+const requestLogSerializers = {
+  req(request: FastifyRequest) {
+    return {
+      method: request.method,
+      // Query tokens are accepted by some asset/API paths. Never copy them
+      // into request logs.
+      url: removeQuery(request.url),
+      version: Array.isArray(request.headers["accept-version"])
+        ? request.headers["accept-version"][0]
+        : request.headers["accept-version"],
+      host: request.host,
+      remoteAddress: request.ip,
+      remotePort: request.socket?.remotePort,
+    };
+  },
+  res(reply: { statusCode: number }) {
+    return { statusCode: reply.statusCode };
+  },
+};
+
+function loggerOptions(
+  logger: BuildAppOptions["logger"],
+): FastifyServerOptions["logger"] {
+  if (!logger) return false;
+  if (logger === true) {
+    return { serializers: requestLogSerializers };
+  }
+  return {
+    ...logger,
+    serializers: {
+      ...(logger as { serializers?: Record<string, unknown> }).serializers,
+      ...requestLogSerializers,
+    },
+  } as FastifyServerOptions["logger"];
 }
 
 export async function buildApp(
@@ -108,7 +153,7 @@ export async function buildApp(
   });
 
   const app = Fastify({
-    logger: options.logger ?? false,
+    logger: loggerOptions(options.logger),
     trustProxy: config.trustProxy,
   });
 

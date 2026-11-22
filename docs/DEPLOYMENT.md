@@ -104,10 +104,14 @@ started with `TRUST_PROXY=172.30.0.10`, so Fastify accepts `X-Forwarded-For`
 only from that one proxy address. Rate limiting and request identity are then
 per client instead of one shared bucket containing every visitor.
 
-Direct runs (`pnpm start` or `pnpm dev`) leave `TRUST_PROXY` unset, which means
-forwarded headers are ignored. `TRUST_PROXY=true` is rejected: it would trust
-spoofable headers from any connection. If the default Docker subnet conflicts
-with the host, change all three values together:
+`TRUST_PROXY` is a client-identity setting only. It does not authenticate the
+proxy, bypass session cookies or API keys, or grant any route access. Keep it
+scoped to the single compose nginx address, never the whole Docker subnet and
+never the public network. Direct runs (`pnpm start` or `pnpm dev`) leave
+`TRUST_PROXY` unset, which means forwarded headers are ignored; this includes a
+direct local server, even on localhost. `TRUST_PROXY=true` is rejected: it would
+trust spoofable headers from any connection. If the default Docker subnet
+conflicts with the host, change all three values together:
 
 ```dotenv
 OPENDECK_NETWORK_SUBNET=172.30.0.0/24
@@ -205,7 +209,9 @@ reconnects automatically.
 
 Both nginx examples use a custom access-log format that records
 `$request_method $uri $server_protocol` instead of the full `$request` line, so
-`?token=` credentials never enter the access log. Prefer
+`?token=` credentials never enter the access log. The Fastify request logger
+uses a matching serializer: it keeps method, path without the query string,
+status and client address, and drops the query before writing a line. Prefer
 `Authorization: Bearer` for API/Bot clients; query-token authentication remains
 supported only for compatibility.
 
