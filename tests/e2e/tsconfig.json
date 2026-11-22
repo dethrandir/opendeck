@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023"],
+    "typeRoots": ["../../packages/engine/node_modules/@types"],
+    "types": ["node"],
+    "paths": {
+      "@opendeck/shared": ["../../packages/shared/src/index.ts"],
+      "@opendeck/engine": ["../../packages/engine/src/index.ts"],
+      "@opendeck/sdk": ["../../packages/sdk/src/index.ts"]
+    }
+  },
+  "include": ["./**/*.ts"]
+}
