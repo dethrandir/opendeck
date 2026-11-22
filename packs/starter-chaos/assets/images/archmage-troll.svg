@@ -15,5 +15,5 @@
   <circle cx="150" cy="160" r="68" fill="#09090b" fill-opacity="0.45" stroke="#ec4899" stroke-opacity="0.7" stroke-width="2"/>
   <text x="150" y="182" text-anchor="middle" font-size="68" fill="#ec4899" font-family="sans-serif">✦</text>
   <text x="150" y="295" text-anchor="middle" font-size="22" font-weight="700" fill="#f8fafc" font-family="system-ui, sans-serif">Kaos Büyücüsü</text>
-  <text x="150" y="324" text-anchor="middle" font-size="13" fill="#cbd5e1" font-family="system-ui, sans-serif">Trol & Büyü Lideri</text>
+  <text x="150" y="324" text-anchor="middle" font-size="13" fill="#cbd5e1" font-family="system-ui, sans-serif">Trol &amp; Büyü Lideri</text>
 </svg>

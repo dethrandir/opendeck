@@ -1,0 +1,701 @@
+import { create } from "zustand";
+import type {
+  CardDefinition,
+  DeckDefinition,
+  Emote,
+  MatchActionInput,
+  MatchEvent,
+  MatchObservation,
+  PackManifest,
+  PublicUser,
+  RoomState,
+  WsServerFrame,
+} from "@opendeck/shared";
+import { api, ApiError } from "./api.js";
+import {
+  findSelection,
+  type CardDefinitionIndex,
+  type Selection,
+} from "./game.js";
+import {
+  MatchSocket,
+  type ConnectionStatus,
+} from "./ws.js";
+
+const ROOM_STORAGE_KEY = "opendeck.roomCode";
+
+export interface Notice {
+  kind: "info" | "error";
+  message: string;
+}
+
+export interface EmoteBubble {
+  id: string;
+  side: "p1" | "p2" | "spectator";
+  senderName: string;
+  emoteId: string;
+  createdAt: number;
+}
+
+export interface EmoteWithPack extends Emote {
+  packId: string;
+}
+
+interface AppState {
+  authStatus: "booting" | "anon" | "authed";
+  user: PublicUser | null;
+  pendingUser: PublicUser | null;
+  pendingMessage: string | null;
+  restoringRoom: boolean;
+  notice: Notice | null;
+
+  wsStatus: ConnectionStatus;
+  packs: PackManifest[];
+  cards: CardDefinitionIndex;
+  decks: DeckDefinition[];
+  emotes: EmoteWithPack[];
+  selectedDeckId: string | null;
+  rooms: RoomState[];
+  room: RoomState | null;
+  observation: MatchObservation | null;
+  events: MatchEvent[];
+  selection: Selection | null;
+  actionPending: boolean;
+  roomBusy: boolean;
+  muted: boolean;
+  emoteBubbles: EmoteBubble[];
+
+  boot(): Promise<void>;
+  login(username: string, password: string): Promise<void>;
+  register(input: {
+    username: string;
+    displayName: string;
+    password: string;
+    inviteCode?: string;
+  }): Promise<void>;
+  logout(): Promise<void>;
+  clearPending(): void;
+  loadCatalog(): Promise<void>;
+  refreshRooms(): Promise<void>;
+  selectDeck(deckId: string): void;
+  createRoom(): Promise<void>;
+  joinRoom(code: string): Promise<void>;
+  enterRoom(room: RoomState): void;
+  refreshMatch(matchId: string): Promise<void>;
+  toggleReady(): void;
+  rematch(): Promise<void>;
+  leaveRoom(): void;
+  sendAction(action: MatchActionInput): Promise<void>;
+  submitActionViaRest(action: MatchActionInput, matchId: string): Promise<void>;
+  selectSelection(selection: Selection | null): void;
+  sendEmote(emoteId: string): void;
+  toggleMute(): void;
+  dismissEmote(id: string): void;
+  dismissNotice(): void;
+  notify(kind: Notice["kind"], message: string): void;
+}
+
+let socket: MatchSocket | null = null;
+let bootPromise: Promise<void> | null = null;
+let joinedRoomCode: string | null = null;
+let actionTimer: number | null = null;
+let roomBusyTimer: number | null = null;
+let noticeTimer: number | null = null;
+
+function clearActionTimer(): void {
+  if (actionTimer !== null) {
+    window.clearTimeout(actionTimer);
+    actionTimer = null;
+  }
+}
+
+function clearRoomBusyTimer(): void {
+  if (roomBusyTimer !== null) {
+    window.clearTimeout(roomBusyTimer);
+    roomBusyTimer = null;
+  }
+}
+
+function mergeEvents(existing: MatchEvent[], incoming: MatchEvent[]): MatchEvent[] {
+  if (incoming.length === 0) return existing;
+  const bySeq = new Map<number, MatchEvent>();
+  for (const event of existing) bySeq.set(event.seq, event);
+  for (const event of incoming) bySeq.set(event.seq, event);
+  return [...bySeq.values()]
+    .sort((a, b) => a.seq - b.seq)
+    .slice(-140);
+}
+
+function errorMessage(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.status === 0) return err.message;
+    return err.message;
+  }
+  if (err instanceof Error) return err.message;
+  return "Something went wrong at the table.";
+}
+
+export const useAppStore = create<AppState>()((set, get) => {
+  function applyObservation(observation: MatchObservation): void {
+    clearActionTimer();
+    const current = get().observation;
+    const sameMatch = current?.matchId === observation.matchId;
+    const nextEvents = mergeEvents(
+      sameMatch ? get().events : [],
+      observation.recentEvents ?? [],
+    );
+    const nextSelection =
+      sameMatch && observation.phase !== "mulligan"
+        ? findSelection(observation, get().selection)
+        : null;
+    set({
+      observation,
+      events: nextEvents,
+      selection: nextSelection,
+      actionPending: false,
+    });
+  }
+
+  function notify(kind: Notice["kind"], message: string): void {
+    if (noticeTimer !== null) window.clearTimeout(noticeTimer);
+    set({ notice: { kind, message } });
+    noticeTimer = window.setTimeout(() => {
+      noticeTimer = null;
+      if (get().notice?.message === message) set({ notice: null });
+    }, 6400);
+  }
+
+  function handleRoomUpdate(room: RoomState): void {
+    clearRoomBusyTimer();
+    const observation = get().observation;
+    const newMatch = Boolean(
+      room.matchId && observation?.matchId !== room.matchId,
+    );
+    joinedRoomCode = room.code;
+    window.localStorage.setItem(ROOM_STORAGE_KEY, room.code);
+    set({
+      room,
+      restoringRoom: false,
+      roomBusy: false,
+      ...(newMatch
+        ? {
+            observation: null,
+            events: [],
+            selection: null,
+            actionPending: false,
+          }
+        : {}),
+      ...(room.matchId
+        ? {}
+        : {
+            observation: null,
+            events: [],
+            selection: null,
+            actionPending: false,
+            emoteBubbles: [],
+          }),
+    });
+    if (newMatch && room.matchId) {
+      void get().refreshMatch(room.matchId);
+    }
+  }
+
+  function handleFrame(frame: WsServerFrame): void {
+    switch (frame.type) {
+      case "auth:ok":
+        return;
+      case "room:update":
+        handleRoomUpdate(frame.room);
+        return;
+      case "match:state":
+        applyObservation(frame.observation);
+        return;
+      case "match:events": {
+        const current = get().observation;
+        if (
+          frame.matchId &&
+          current &&
+          frame.matchId !== current.matchId
+        ) {
+          return;
+        }
+        set({ events: mergeEvents(get().events, frame.events) });
+        return;
+      }
+      case "match:emote": {
+        if (get().muted) return;
+        const bubble: EmoteBubble = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          side: frame.side,
+          senderName: frame.senderName,
+          emoteId: frame.emoteId,
+          createdAt: Date.now(),
+        };
+        set({ emoteBubbles: [...get().emoteBubbles, bubble].slice(-4) });
+        window.setTimeout(() => {
+          get().dismissEmote(bubble.id);
+        }, 5200);
+        return;
+      }
+      case "error": {
+        clearActionTimer();
+        clearRoomBusyTimer();
+        set({ actionPending: false, roomBusy: false });
+        if (frame.code === "UNAUTHORIZED" || frame.code === "ACCOUNT_BANNED") {
+          socket?.stop();
+          socket = null;
+          joinedRoomCode = null;
+          window.localStorage.removeItem(ROOM_STORAGE_KEY);
+          set({
+            authStatus: "anon",
+            user: null,
+            room: null,
+            observation: null,
+            events: [],
+            selection: null,
+            wsStatus: "stopped",
+            notice: {
+              kind: "error",
+              message:
+                frame.code === "ACCOUNT_BANNED"
+                  ? "This account is banned."
+                  : "Your session expired. Sign in again.",
+            },
+          });
+          return;
+        }
+        if (
+          frame.code === "ROOM_NOT_FOUND" ||
+          frame.code === "ROOM_IN_PROGRESS" ||
+          frame.code === "ROOM_FULL"
+        ) {
+          joinedRoomCode = null;
+          window.localStorage.removeItem(ROOM_STORAGE_KEY);
+          set({
+            room: null,
+            observation: null,
+            events: [],
+            selection: null,
+            restoringRoom: false,
+          });
+          notify("error", frame.message);
+          void get().refreshRooms();
+          return;
+        }
+        notify("error", frame.message);
+        return;
+      }
+    }
+  }
+
+  function connectSocket(): void {
+    socket?.stop();
+    socket = new MatchSocket({
+      onFrame: handleFrame,
+      onStatus: (status) => set({ wsStatus: status }),
+      onOpen: () => {
+        const roomCode = joinedRoomCode ?? get().room?.code ?? null;
+        if (roomCode) {
+          socket?.send({ type: "room:join", roomCode, role: "player" });
+        }
+      },
+      onFatal: (code, reason) => {
+        socket = null;
+        joinedRoomCode = null;
+        window.localStorage.removeItem(ROOM_STORAGE_KEY);
+        set({
+          authStatus: "anon",
+          user: null,
+          room: null,
+          observation: null,
+          events: [],
+          selection: null,
+          wsStatus: "stopped",
+          notice: {
+            kind: "error",
+            message:
+              code === 4003
+                ? reason || "This account is banned."
+                : "Your session expired. Sign in again.",
+          },
+        });
+      },
+    });
+    socket.connect();
+  }
+
+  async function finishAuth(user: PublicUser, restoreRoom: boolean): Promise<void> {
+    joinedRoomCode = restoreRoom
+      ? window.localStorage.getItem(ROOM_STORAGE_KEY)
+      : null;
+    if (!restoreRoom) window.localStorage.removeItem(ROOM_STORAGE_KEY);
+    set({
+      authStatus: "authed",
+      user,
+      pendingUser: null,
+      pendingMessage: null,
+      notice: null,
+      restoringRoom: Boolean(restoreRoom && joinedRoomCode),
+      room: null,
+      observation: null,
+      events: [],
+      selection: null,
+    });
+    connectSocket();
+    try {
+      await get().loadCatalog();
+    } catch (err) {
+      notify("error", errorMessage(err));
+    }
+    if (!restoreRoom) {
+      await get().refreshRooms().catch(() => undefined);
+    }
+  }
+
+  return {
+    authStatus: "booting",
+    user: null,
+    pendingUser: null,
+    pendingMessage: null,
+    restoringRoom: false,
+    notice: null,
+    wsStatus: "stopped",
+    packs: [],
+    cards: {},
+    decks: [],
+    emotes: [],
+    selectedDeckId: null,
+    rooms: [],
+    room: null,
+    observation: null,
+    events: [],
+    selection: null,
+    actionPending: false,
+    roomBusy: false,
+    muted: false,
+    emoteBubbles: [],
+
+    boot: async () => {
+      if (bootPromise) return bootPromise;
+      bootPromise = (async () => {
+        try {
+          const { user } = await api.me();
+          await finishAuth(user, true);
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 401) {
+            set({ authStatus: "anon" });
+            return;
+          }
+          set({ authStatus: "anon" });
+          notify("error", errorMessage(err));
+        }
+      })();
+      return bootPromise;
+    },
+
+    login: async (username, password) => {
+      try {
+        const { user } = await api.login(username, password);
+        await finishAuth(user, false);
+      } catch (err) {
+        if (err instanceof ApiError && err.code === "ACCOUNT_PENDING") {
+          set({
+            authStatus: "anon",
+            pendingMessage:
+              "This account is waiting for the table keeper's approval.",
+          });
+          return;
+        }
+        throw err;
+      }
+    },
+
+    register: async (input) => {
+      const { user } = await api.register(input);
+      if (user.status === "pending") {
+        set({
+          authStatus: "anon",
+          pendingUser: user,
+          pendingMessage: "Your request has reached the table keeper.",
+        });
+        return;
+      }
+      await finishAuth(user, false);
+    },
+
+    logout: async () => {
+      socket?.stop();
+      socket = null;
+      joinedRoomCode = null;
+      window.localStorage.removeItem(ROOM_STORAGE_KEY);
+      try {
+        await api.logout();
+      } catch {
+        // Logging out locally is still useful if the session already expired.
+      }
+      bootPromise = Promise.resolve();
+      set({
+        authStatus: "anon",
+        user: null,
+        pendingUser: null,
+        pendingMessage: null,
+        restoringRoom: false,
+        rooms: [],
+        room: null,
+        observation: null,
+        events: [],
+        selection: null,
+        packs: [],
+        cards: {},
+        decks: [],
+        emotes: [],
+        selectedDeckId: null,
+        wsStatus: "stopped",
+        emoteBubbles: [],
+        notice: null,
+      });
+    },
+
+    clearPending: () => set({ pendingUser: null, pendingMessage: null }),
+
+    loadCatalog: async () => {
+      const packsResponse = await api.packs();
+      const cards = Object.fromEntries(
+        packsResponse.cards.map((card) => [card.id, card]),
+      );
+      const emotes = packsResponse.packs.flatMap((pack) =>
+        pack.emotes.map((emote) => ({ ...emote, packId: pack.id })),
+      );
+      const decks = packsResponse.presetDecks;
+      const current = get().selectedDeckId;
+      const selectedDeckId =
+        current && decks.some((deck) => deck.id === current)
+          ? current
+          : (decks[0]?.id ?? null);
+      set({
+        packs: packsResponse.packs,
+        cards,
+        decks,
+        emotes,
+        selectedDeckId,
+      });
+    },
+
+    refreshRooms: async () => {
+      const { rooms } = await api.rooms();
+      set({ rooms });
+    },
+
+    selectDeck: (deckId) => {
+      set({ selectedDeckId: deckId });
+      const room = get().room;
+      if (room && room.status === "waiting") {
+        clearRoomBusyTimer();
+        const sent = socket?.send({
+          type: "room:select_deck",
+          roomCode: room.code,
+          deckId,
+        });
+        if (!sent) {
+          notify("error", "Reconnecting. Pick your deck again in a moment.");
+          return;
+        }
+        set({ roomBusy: true });
+        roomBusyTimer = window.setTimeout(() => {
+          roomBusyTimer = null;
+          if (get().roomBusy) set({ roomBusy: false });
+        }, 5000);
+      }
+    },
+
+    createRoom: async () => {
+      const deckId = get().selectedDeckId;
+      if (!deckId) {
+        notify("error", "Choose a deck before opening a table.");
+        return;
+      }
+      const { room } = await api.createRoom(deckId);
+      get().enterRoom(room);
+    },
+
+    joinRoom: async (code) => {
+      const trimmed = code.trim().toUpperCase();
+      if (trimmed.length === 0) {
+        notify("error", "Enter the room code.");
+        return;
+      }
+      const { room } = await api.joinRoom(
+        trimmed,
+        get().selectedDeckId ?? undefined,
+      );
+      get().enterRoom(room);
+    },
+
+    enterRoom: (room) => {
+      joinedRoomCode = room.code;
+      window.localStorage.setItem(ROOM_STORAGE_KEY, room.code);
+      const user = get().user;
+      const own =
+        room.p1?.userId === user?.id
+          ? room.p1
+          : room.p2?.userId === user?.id
+            ? room.p2
+            : null;
+      set({
+        room,
+        restoringRoom: false,
+        selection: null,
+        ...(own?.deckId ? { selectedDeckId: own.deckId } : {}),
+      });
+      socket?.send({ type: "room:join", roomCode: room.code, role: "player" });
+      if (room.matchId) void get().refreshMatch(room.matchId);
+    },
+
+    refreshMatch: async (matchId) => {
+      try {
+        const { observation } = await api.matchState(matchId);
+        if (get().room?.matchId !== matchId) return;
+        const current = get().observation;
+        if (current?.matchId === matchId) return;
+        applyObservation(observation);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) return;
+        notify("error", errorMessage(err));
+      }
+    },
+
+    toggleReady: () => {
+      const room = get().room;
+      const user = get().user;
+      if (!room || !user || room.status !== "waiting") return;
+      const seat =
+        room.p1?.userId === user.id
+          ? room.p1
+          : room.p2?.userId === user.id
+            ? room.p2
+            : null;
+      if (!seat) {
+        notify("error", "You are not seated at this table.");
+        return;
+      }
+      const ready = !seat.ready;
+      if (ready && !seat.deckId) {
+        notify("error", "Pick a deck before you ready up.");
+        return;
+      }
+      clearRoomBusyTimer();
+      const sent = socket?.send({
+        type: "room:ready",
+        roomCode: room.code,
+        ready,
+      });
+      if (!sent) {
+        notify("error", "Still reconnecting. Try readying up again.");
+        return;
+      }
+      set({ roomBusy: true });
+      roomBusyTimer = window.setTimeout(() => {
+        roomBusyTimer = null;
+        if (get().roomBusy) set({ roomBusy: false });
+      }, 5000);
+    },
+
+    rematch: async () => {
+      const room = get().room;
+      if (!room) return;
+      try {
+        const result = await api.rematch(room.code);
+        set({
+          room: result.room,
+          observation: null,
+          events: [],
+          selection: null,
+          emoteBubbles: [],
+        });
+      } catch (err) {
+        notify("error", errorMessage(err));
+      }
+    },
+
+    leaveRoom: () => {
+      joinedRoomCode = null;
+      window.localStorage.removeItem(ROOM_STORAGE_KEY);
+      clearActionTimer();
+      clearRoomBusyTimer();
+      set({
+        room: null,
+        observation: null,
+        events: [],
+        selection: null,
+        actionPending: false,
+        roomBusy: false,
+        emoteBubbles: [],
+      });
+      void get().refreshRooms().catch(() => undefined);
+    },
+
+    sendAction: async (action) => {
+      const observation = get().observation;
+      if (!observation || get().actionPending) return;
+      set({ actionPending: true, selection: null });
+      const sent =
+        get().wsStatus === "online" &&
+        socket?.send({
+          type: "match:action",
+          matchId: observation.matchId,
+          action,
+        });
+      if (sent) {
+        clearActionTimer();
+        actionTimer = window.setTimeout(() => {
+          actionTimer = null;
+          if (get().actionPending) {
+            void get().submitActionViaRest(action, observation.matchId);
+          }
+        }, 8000);
+        return;
+      }
+      await get().submitActionViaRest(action, observation.matchId);
+    },
+
+    submitActionViaRest: async (action, matchId) => {
+      try {
+        const result = await api.submitAction(matchId, action);
+        if (get().observation?.matchId === matchId || get().room?.matchId === matchId) {
+          applyObservation(result.observation);
+          if (result.events.length > 0) {
+            set({ events: mergeEvents(get().events, result.events) });
+          }
+        }
+      } catch (err) {
+        set({ actionPending: false });
+        notify("error", errorMessage(err));
+      }
+    },
+
+    selectSelection: (selection) => set({ selection }),
+
+    sendEmote: (emoteId) => {
+      const observation = get().observation;
+      if (!observation) return;
+      const sent = socket?.send({
+        type: "match:emote",
+        matchId: observation.matchId,
+        emoteId,
+      });
+      if (!sent) notify("error", "Emotes are offline while reconnecting.");
+    },
+
+    toggleMute: () => set({ muted: !get().muted }),
+
+    dismissEmote: (id) => {
+      set({
+        emoteBubbles: get().emoteBubbles.filter((bubble) => bubble.id !== id),
+      });
+    },
+
+    dismissNotice: () => set({ notice: null }),
+
+    notify,
+  };
+});

@@ -12,6 +12,7 @@
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
+    "test:e2e:web": "pnpm --filter @opendeck/server build && pnpm --filter @opendeck/web build && pnpm exec vitest run --config tests/e2e/vitest.config.ts tests/e2e/tier4/web-playable.tier4.test.ts",
     "clean": "pnpm -r clean"
   },
   "devDependencies": {

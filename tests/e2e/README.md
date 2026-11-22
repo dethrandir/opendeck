@@ -25,6 +25,17 @@ Run from the repository root (`/home/efe/Documents/opendeck`):
   pnpm exec vitest run --config tests/e2e/vitest.config.ts tests/e2e/tier3
   pnpm exec vitest run --config tests/e2e/vitest.config.ts tests/e2e/tier4
   ```
+- **Run the playable browser PvP acceptance test (builds server + web first)**:
+  ```bash
+  pnpm test:e2e:web
+  ```
+  The equivalent direct command is:
+  ```bash
+  pnpm --filter @opendeck/server build
+  pnpm --filter @opendeck/web build
+  pnpm exec vitest run --config tests/e2e/vitest.config.ts \
+    tests/e2e/tier4/web-playable.tier4.test.ts
+  ```
 - **Run Phase 1 subset (Features #1–#17)**:
   ```bash
   pnpm exec vitest run --config tests/e2e/vitest.config.ts \
