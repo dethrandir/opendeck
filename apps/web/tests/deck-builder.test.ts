@@ -9,6 +9,8 @@ import {
   deckSummary,
   filterCatalog,
   maxCopiesFor,
+  toDeckPayload,
+  unresolvableCards,
   validateDeckDraft,
 } from "../src/deck-builder.js";
 
@@ -209,14 +211,65 @@ describe("deckSummary", () => {
     expect(summary.leader?.id).toBe("test:archmage-troll");
   });
 
-  it("ignores unknown cards and reports them as unknown", () => {
+  it("counts only resolvable non-leader cards and reports unknown ids", () => {
     const summary = deckSummary(
-      { leaderCardId: "test:iron-marshal", cardIds: ["test:missing"] },
+      {
+        leaderCardId: "test:iron-marshal",
+        cardIds: ["test:red-guard", "test:missing", "test:iron-marshal"],
+      },
       cards,
     );
     expect(summary.totalCards).toBe(1);
-    expect(summary.totalProvision).toBe(0);
+    expect(summary.totalProvision).toBe(4);
     expect(summary.unknownCardIds).toEqual(["test:missing"]);
+  });
+});
+
+describe("unresolvableCards", () => {
+  it("groups removable unknown and leader-in-deck entries by id", () => {
+    expect(
+      unresolvableCards(
+        [
+          "test:red-guard",
+          "test:missing",
+          "test:missing",
+          "test:iron-marshal",
+        ],
+        cards,
+      ),
+    ).toEqual([
+      { cardId: "test:missing", count: 2, reason: "unknown" },
+      { cardId: "test:iron-marshal", count: 1, reason: "leader" },
+    ]);
+  });
+});
+
+describe("toDeckPayload", () => {
+  it("sends an empty description instead of omitting the field", () => {
+    const payload = toDeckPayload({
+      name: "  Empty note  ",
+      description: "   ",
+      leaderCardId: "test:iron-marshal",
+      cardIds: ["test:red-guard"],
+    });
+    expect(payload).toEqual({
+      name: "Empty note",
+      description: "",
+      leaderCardId: "test:iron-marshal",
+      cardIds: ["test:red-guard"],
+    });
+    expect(Object.keys(payload)).toContain("description");
+  });
+
+  it("trims a present description", () => {
+    expect(
+      toDeckPayload({
+        name: "Deck",
+        description: "  Keep the line.  ",
+        leaderCardId: "test:iron-marshal",
+        cardIds: [],
+      }).description,
+    ).toBe("Keep the line.");
   });
 });
 
@@ -277,7 +330,7 @@ describe("validateDeckDraft", () => {
     );
   });
 
-  it("rejects unknown cards", () => {
+  it("rejects unknown cards and does not count them toward the minimum", () => {
     const result = validateDeckDraft(
       {
         leaderCardId: "test:iron-marshal",
@@ -285,6 +338,22 @@ describe("validateDeckDraft", () => {
       },
       cards,
     );
-    expect(result.errors.map((error) => error.code)).toContain("UNKNOWN_CARD");
+    expect(result.errors.map((error) => error.code)).toEqual(
+      expect.arrayContaining(["UNKNOWN_CARD", "MIN_CARDS"]),
+    );
+    expect(result.summary.totalCards).toBe(14);
+  });
+
+  it("emits one unknown-card error per id, not per copy", () => {
+    const result = validateDeckDraft(
+      {
+        leaderCardId: "test:iron-marshal",
+        cardIds: ["test:missing", "test:missing"],
+      },
+      cards,
+    );
+    expect(
+      result.errors.filter((error) => error.code === "UNKNOWN_CARD"),
+    ).toHaveLength(1);
   });
 });

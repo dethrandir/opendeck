@@ -138,9 +138,11 @@ function DeckTile({
 export function DecksScreen({
   nav,
   onPlayDeck,
+  onEditorDirtyChange,
 }: {
   nav?: ReactNode;
   onPlayDeck: (deckId: string) => void;
+  onEditorDirtyChange?: (dirty: boolean) => void;
 }) {
   const decks = useAppStore((state) => state.decks);
   const cards = useAppStore((state) => state.cards);
@@ -227,6 +229,7 @@ export function DecksScreen({
             setEditor(null);
             playDeck(deckId);
           }}
+          onDirtyChange={onEditorDirtyChange}
         />
       </div>
     );

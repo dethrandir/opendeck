@@ -5,6 +5,7 @@ import type {
   MatchResult,
   RecentMatchEntry,
   UserCardStatEntry,
+  UserLeaderStatEntry,
   UserRivalryEntry,
   UserStatsAggregate,
   UserStatsResponse,
@@ -57,16 +58,49 @@ export class StatsRepo {
       const cardDef = registry.cards.get(cardId);
       const cWins = Number(row.wins);
       const cLosses = Number(row.losses);
-      const decided = cWins + cLosses;
+      const cDraws = Number(row.draws ?? 0);
+      const cardMatches = cWins + cLosses + cDraws;
       return {
         cardId,
         cardName: cardDef?.name ?? cardId,
         timesPlayed: Number(row.times_played),
         wins: cWins,
         losses: cLosses,
-        winRate: decided > 0 ? cWins / decided : 0,
+        draws: cDraws,
+        winRate: cardMatches > 0 ? cWins / cardMatches : 0,
         totalDamage: Number(row.total_damage),
         totalBoost: Number(row.total_boost),
+      };
+    });
+    const leaderRows = this.db
+      .prepare(
+        `SELECT
+           me.leader_card_id AS leader_card_id,
+           COUNT(*) AS matches_played,
+           SUM(CASE WHEN me.result = 'win' THEN 1 ELSE 0 END) AS wins,
+           SUM(CASE WHEN me.result = 'loss' THEN 1 ELSE 0 END) AS losses,
+           SUM(CASE WHEN me.result = 'draw' THEN 1 ELSE 0 END) AS draws
+         FROM match_players me
+         JOIN matches m ON m.id = me.match_id AND m.status = 'finished'
+         WHERE me.user_id = ?
+         GROUP BY me.leader_card_id
+         ORDER BY matches_played DESC, wins DESC
+         LIMIT 20`,
+      )
+      .all(userId) as Array<Record<string, unknown>>;
+    const leaderStats: UserLeaderStatEntry[] = leaderRows.map((row) => {
+      const leaderCardId = String(row.leader_card_id);
+      const leaderDef = registry.cards.get(leaderCardId);
+      const leaderMatches = Number(row.matches_played);
+      const leaderWins = Number(row.wins);
+      return {
+        leaderCardId,
+        leaderName: leaderDef?.name ?? leaderCardId,
+        matchesPlayed: leaderMatches,
+        wins: leaderWins,
+        losses: Number(row.losses),
+        draws: Number(row.draws),
+        winRate: leaderMatches > 0 ? leaderWins / leaderMatches : 0,
       };
     });
 
@@ -142,6 +176,7 @@ export class StatsRepo {
     return {
       stats,
       topCards,
+      leaderStats,
       rivalries,
       recentMatches,
     };

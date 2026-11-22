@@ -180,15 +180,34 @@ describe("Features #22 & #23: Packs, Hot-Reload & Deck CRUD", () => {
     });
     expect(presetPut.statusCode).toBe(403);
 
-    // Alice updates and deletes her deck
+    // Alice updates and deletes her deck. Clearing the description must reach
+    // the server instead of being omitted from the JSON payload.
     const alicePut = await app.inject({
       method: "PUT",
       url: `/api/v1/decks/${deckId}`,
       headers: { cookie: aliceCookie },
-      payload: { name: "Alice Renamed" },
+      payload: {
+        name: "Alice Renamed",
+        description: "",
+        leaderCardId: "starter-chaos:iron-marshal",
+        cardIds: VALID_CUSTOM_CARDS,
+      },
     });
     expect(alicePut.statusCode).toBe(200);
     expect(alicePut.json().deck.name).toBe("Alice Renamed");
+    expect(alicePut.json().deck.description).toBe("");
+
+    const afterUpdateList = await app.inject({
+      method: "GET",
+      url: "/api/v1/decks",
+      headers: { cookie: aliceCookie },
+    });
+    expect(afterUpdateList.statusCode).toBe(200);
+    expect(
+      afterUpdateList
+        .json()
+        .decks.find((deck: { id: string }) => deck.id === deckId).description,
+    ).toBe("");
 
     const aliceDel = await app.inject({
       method: "DELETE",

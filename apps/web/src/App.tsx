@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Crown } from "lucide-react";
 import { useAppStore } from "./store.js";
 import { AuthScreen } from "./components/AuthScreen.js";
+import { ConfirmDialog } from "./components/ConfirmDialog.js";
 import { DecksScreen } from "./components/DecksScreen.js";
 import { LobbyScreen } from "./components/LobbyScreen.js";
 import { MainNav, type MainView } from "./components/MainNav.js";
@@ -56,12 +57,35 @@ export function App() {
   const observation = useAppStore((state) => state.observation);
   const boot = useAppStore((state) => state.boot);
   const [view, setView] = useState<MainView>("play");
+  const [deckDirty, setDeckDirty] = useState(false);
+  const [pendingView, setPendingView] = useState<MainView | null>(null);
 
   useEffect(() => {
     void boot();
   }, [boot]);
 
-  const nav = <MainNav view={view} onChange={setView} />;
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [view]);
+
+  useEffect(() => {
+    if (authStatus !== "anon") return;
+    setView("play");
+    setDeckDirty(false);
+    setPendingView(null);
+  }, [authStatus]);
+
+  function changeView(next: MainView) {
+    if (next === view) return;
+    if (view === "decks" && deckDirty) {
+      setPendingView(next);
+      return;
+    }
+    setDeckDirty(false);
+    setView(next);
+  }
+
+  const nav = <MainNav view={view} onChange={changeView} />;
 
   let content: React.ReactNode;
   if (authStatus === "booting") {
@@ -73,7 +97,14 @@ export function App() {
   } else if (!room) {
     content =
       view === "decks" ? (
-        <DecksScreen nav={nav} onPlayDeck={() => setView("play")} />
+        <DecksScreen
+          nav={nav}
+          onPlayDeck={() => {
+            setDeckDirty(false);
+            setView("play");
+          }}
+          onEditorDirtyChange={setDeckDirty}
+        />
       ) : view === "profile" ? (
         <ProfileScreen nav={nav} />
       ) : (
@@ -91,6 +122,24 @@ export function App() {
     <>
       {content}
       <NoticeToast />
+      <ConfirmDialog
+        open={pendingView !== null}
+        title="Discard unsaved changes?"
+        body="The deck editor has changes that have not reached the server. Leaving this section will discard them."
+        confirmLabel="Discard changes"
+        cancelLabel="Keep editing"
+        testId="dirty-dialog"
+        confirmTestId="discard-changes"
+        cancelTestId="keep-editing"
+        returnFocusSelector={`[data-testid="nav-${view}"]`}
+        onCancel={() => setPendingView(null)}
+        onConfirm={() => {
+          const next = pendingView;
+          setPendingView(null);
+          setDeckDirty(false);
+          if (next) setView(next);
+        }}
+      />
     </>
   );
 }

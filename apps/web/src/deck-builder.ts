@@ -18,6 +18,7 @@ export interface DeckDraft {
 
 export interface DeckSummary {
   leader: LeaderCardDefinition | null;
+  /** Resolvable non-leader cards only; unknown ids and misplaced leaders are excluded. */
   totalCards: number;
   totalProvision: number;
   provisionBudget: number;
@@ -37,6 +38,19 @@ export interface CatalogFilter {
   query?: string;
   rarity?: CardRarity | "all";
   tag?: string | "all";
+}
+
+export interface UnresolvableCard {
+  cardId: string;
+  count: number;
+  reason: "unknown" | "leader";
+}
+
+export interface DeckSavePayload {
+  name: string;
+  description: string;
+  leaderCardId: string;
+  cardIds: string[];
 }
 
 export function maxCopiesFor(rarity: CardRarity): number {
@@ -99,6 +113,7 @@ export function deckSummary(
     artifact: 0,
   };
   let totalProvision = 0;
+  let totalCards = 0;
 
   for (const cardId of draft.cardIds) {
     const card = cards[cardId];
@@ -108,6 +123,7 @@ export function deckSummary(
     }
     if (card.type === "leader") continue;
     totalProvision += card.provision;
+    totalCards += 1;
     copies.set(cardId, (copies.get(cardId) ?? 0) + 1);
     typeCounts[card.type] += 1;
   }
@@ -116,7 +132,7 @@ export function deckSummary(
 
   return {
     leader,
-    totalCards: draft.cardIds.length,
+    totalCards,
     totalProvision,
     provisionBudget,
     remainingProvision: provisionBudget - totalProvision,
@@ -152,22 +168,26 @@ export function validateDeckDraft(
     });
   }
 
-  if (draft.cardIds.length < MIN_DECK_CARDS) {
+  if (summary.totalCards < MIN_DECK_CARDS) {
     errors.push({
       code: "MIN_CARDS",
-      message: `Add at least ${MIN_DECK_CARDS} cards (${draft.cardIds.length} so far).`,
+      message: `Add at least ${MIN_DECK_CARDS} cards (${summary.totalCards} so far).`,
     });
   }
 
+  const seenUnresolvable = new Set<string>();
   for (const cardId of draft.cardIds) {
+    if (seenUnresolvable.has(cardId)) continue;
     const card = cards[cardId];
     if (!card) {
+      seenUnresolvable.add(cardId);
       errors.push({
         code: "UNKNOWN_CARD",
         message: `Unknown card: ${cardId}`,
         cardId,
       });
     } else if (card.type === "leader") {
+      seenUnresolvable.add(cardId);
       errors.push({
         code: "LEADER_IN_DECK",
         message: "The leader sits beside the deck and cannot be included in it.",
@@ -201,4 +221,35 @@ export function validateDeckDraft(
   }
 
   return { valid: errors.length === 0, errors, summary };
+}
+
+export function unresolvableCards(
+  cardIds: string[],
+  cards: Record<string, CardDefinition>,
+): UnresolvableCard[] {
+  const grouped = new Map<string, UnresolvableCard>();
+  for (const cardId of cardIds) {
+    const card = cards[cardId];
+    if (card && card.type !== "leader") continue;
+    const current = grouped.get(cardId);
+    if (current) {
+      current.count += 1;
+      continue;
+    }
+    grouped.set(cardId, {
+      cardId,
+      count: 1,
+      reason: card ? "leader" : "unknown",
+    });
+  }
+  return [...grouped.values()];
+}
+
+export function toDeckPayload(draft: DeckDraft): DeckSavePayload {
+  return {
+    name: draft.name.trim(),
+    description: draft.description?.trim() ?? "",
+    leaderCardId: draft.leaderCardId,
+    cardIds: [...draft.cardIds],
+  };
 }

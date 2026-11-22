@@ -489,11 +489,36 @@ describe("@opendeck/shared schemas", () => {
           totalEmotesSent: 2,
           updatedAt: "2026-11-21T20:00:00Z",
         },
-        topCards: [],
+        topCards: [
+          {
+            cardId: "starter-chaos:red-guard",
+            cardName: "Red Guard",
+            timesPlayed: 2,
+            wins: 1,
+            losses: 0,
+            draws: 1,
+            winRate: 0.5,
+            totalDamage: 0,
+            totalBoost: 4,
+          },
+        ],
+        leaderStats: [
+          {
+            leaderCardId: "starter-chaos:iron-marshal",
+            leaderName: "Iron Marshal",
+            matchesPlayed: 1,
+            wins: 1,
+            losses: 0,
+            draws: 0,
+            winRate: 1,
+          },
+        ],
         rivalries: [],
         recentMatches: [],
       });
       expect(statsResp.stats.winRate).toBe(1);
+      expect(statsResp.topCards[0]?.draws).toBe(1);
+      expect(statsResp.leaderStats[0]?.leaderName).toBe("Iron Marshal");
     });
 
     it("validates all WsClientFrame and WsServerFrame variants", () => {

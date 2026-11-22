@@ -181,6 +181,13 @@ const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_match_events_match_seq ON match_events(match_id, seq);
     `,
   },
+  {
+    version: 2,
+    name: "002_user_card_stats_draws",
+    sql: `
+      ALTER TABLE user_card_stats ADD COLUMN draws INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];
 
 export function openDatabase(databasePath: string): DatabaseSync {

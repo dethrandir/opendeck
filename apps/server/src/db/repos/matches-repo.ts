@@ -234,14 +234,16 @@ export class MatchesRepo {
   private upsertUserCardStats(userId: string, pt: PlayerTelemetry): void {
     const winInc = pt.result === "win" ? 1 : 0;
     const lossInc = pt.result === "loss" ? 1 : 0;
+    const drawInc = pt.result === "draw" ? 1 : 0;
 
     const stmt = this.db.prepare(
-      `INSERT INTO user_card_stats (user_id, card_id, times_played, wins, losses, total_damage, total_boost)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO user_card_stats (user_id, card_id, times_played, wins, losses, draws, total_damage, total_boost)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(user_id, card_id) DO UPDATE SET
          times_played = user_card_stats.times_played + excluded.times_played,
          wins = user_card_stats.wins + excluded.wins,
          losses = user_card_stats.losses + excluded.losses,
+         draws = user_card_stats.draws + excluded.draws,
          total_damage = user_card_stats.total_damage + excluded.total_damage,
          total_boost = user_card_stats.total_boost + excluded.total_boost`,
     );
@@ -253,6 +255,7 @@ export class MatchesRepo {
         cs.timesPlayed,
         winInc,
         lossInc,
+        drawInc,
         cs.damageDealt,
         cs.boostGiven,
       );

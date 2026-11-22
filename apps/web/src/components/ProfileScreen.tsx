@@ -16,6 +16,7 @@ import {
 import type {
   RecentMatchEntry,
   UserCardStatEntry,
+  UserLeaderStatEntry,
   UserRivalryEntry,
 } from "@opendeck/shared";
 import { useAppStore } from "../store.js";
@@ -103,11 +104,34 @@ function RivalryRow({ rivalry }: { rivalry: UserRivalryEntry }) {
         <span className="rival-losses">{rivalry.losses}L</span>
         <span className="rival-draws">{rivalry.draws}D</span>
       </div>
-      <div className="rival-rate">
+      <div className="rival-rate" data-testid="rivalry-rate">
         <span className="rival-rate-bar">
           <span style={{ width: `${percent(winRate)}` }} />
         </span>
         <strong>{percent(winRate)}</strong>
+      </div>
+    </div>
+  );
+}
+
+function LeaderStatRow({ entry }: { entry: UserLeaderStatEntry }) {
+  const cards = useAppStore((state) => state.cards);
+  const leader = cards[entry.leaderCardId];
+  return (
+    <div className="leader-stat-row" data-testid="leader-stat-row">
+      <CardPortrait card={leader} className="leader-stat-portrait" />
+      <div className="leader-stat-copy">
+        <strong>{entry.leaderName}</strong>
+        <span>
+          {entry.matchesPlayed} matches · {entry.wins}W · {entry.losses}L ·{" "}
+          {entry.draws}D
+        </span>
+      </div>
+      <div className="leader-stat-rate">
+        <span className="leader-stat-bar">
+          <span style={{ width: `${percent(entry.winRate)}` }} />
+        </span>
+        <strong data-testid="leader-stat-winrate">{percent(entry.winRate)}</strong>
       </div>
     </div>
   );
@@ -121,14 +145,17 @@ function TopCard({ entry }: { entry: UserCardStatEntry }) {
       <CardPortrait card={card} className="top-card-portrait" />
       <div className="top-card-copy">
         <strong>{entry.cardName}</strong>
+        <span data-testid="top-card-record">
+          {entry.wins}W · {entry.losses}L · {entry.draws}D ·{" "}
+          {entry.timesPlayed} plays
+        </span>
         <span>
-          {entry.timesPlayed} plays · {entry.totalDamage} damage ·{" "}
-          {entry.totalBoost} boost
+          {entry.totalDamage} damage · {entry.totalBoost} boost
         </span>
       </div>
       <div className="top-card-rate">
-        <strong>{percent(entry.winRate)}</strong>
-        <span>win rate</span>
+        <strong data-testid="top-card-winrate">{percent(entry.winRate)}</strong>
+        <span>match win rate</span>
       </div>
     </div>
   );
@@ -235,7 +262,7 @@ export function ProfileScreen({ nav }: { nav?: ReactNode }) {
                   </div>
                   <span className="ledger-stamp">
                     <ShieldCheck size={13} />
-                    Season record
+                    Lifetime record
                   </span>
                 </div>
                 <dl className="ledger-facts">
@@ -322,6 +349,32 @@ export function ProfileScreen({ nav }: { nav?: ReactNode }) {
               </section>
             </div>
 
+            <section className="paper-panel profile-leaders" aria-labelledby="leaders-heading">
+              <div className="panel-heading">
+                <div>
+                  <p className="eyebrow">Command</p>
+                  <h2 id="leaders-heading">Leader record</h2>
+                </div>
+                <span className="ledger-stamp">
+                  <Crown size={13} />
+                  Win rate with each leader
+                </span>
+              </div>
+              <div data-testid="leader-stats">
+                {stats && stats.leaderStats.length > 0 ? (
+                  stats.leaderStats.map((entry) => (
+                    <LeaderStatRow key={entry.leaderCardId} entry={entry} />
+                  ))
+                ) : (
+                  <div className="ledger-empty">
+                    <Crown size={24} strokeWidth={1.2} />
+                    <strong>No leader record yet.</strong>
+                    <p>Lead a finished match and this record starts keeping score.</p>
+                  </div>
+                )}
+              </div>
+            </section>
+
             <div className="profile-columns is-history">
               <section className="paper-panel profile-history" aria-labelledby="history-heading">
                 <div className="panel-heading">
@@ -354,7 +407,7 @@ export function ProfileScreen({ nav }: { nav?: ReactNode }) {
                               {deck ? ` · ${deck.name}` : ""}
                             </span>
                           </div>
-                          <div className="history-rounds">
+                          <div className="history-rounds" data-testid="history-rounds">
                             <span>
                               Rounds <strong>{match.roundsWon}–{match.roundsLost}</strong>
                             </span>
@@ -362,7 +415,7 @@ export function ProfileScreen({ nav }: { nav?: ReactNode }) {
                               High <strong>{match.highestRoundPower}</strong>
                             </span>
                           </div>
-                          <div className="history-when">
+                          <div className="history-when" data-testid="history-when">
                             <span>{formatDate(match.finishedAt ?? match.startedAt)}</span>
                             <small>{duration(match)}</small>
                           </div>

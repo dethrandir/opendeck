@@ -29,6 +29,34 @@ import {
 } from "./ws.js";
 
 const ROOM_STORAGE_KEY = "opendeck.roomCode";
+const SELECTED_DECK_STORAGE_PREFIX = "opendeck.selectedDeck";
+
+function selectedDeckKey(userId: string | null | undefined): string {
+  return `${SELECTED_DECK_STORAGE_PREFIX}.${userId ?? "anon"}`;
+}
+
+function readSelectedDeckId(userId: string | null | undefined): string | null {
+  try {
+    return window.localStorage.getItem(selectedDeckKey(userId));
+  } catch {
+    return null;
+  }
+}
+
+function writeSelectedDeckId(
+  userId: string | null | undefined,
+  deckId: string | null,
+): void {
+  try {
+    if (deckId) {
+      window.localStorage.setItem(selectedDeckKey(userId), deckId);
+    } else {
+      window.localStorage.removeItem(selectedDeckKey(userId));
+    }
+  } catch {
+    // A blocked storage API must not break deck selection.
+  }
+}
 
 export interface Notice {
   kind: "info" | "error";
@@ -304,6 +332,11 @@ export const useAppStore = create<AppState>()((set, get) => {
             observation: null,
             events: [],
             selection: null,
+            decks: [],
+            selectedDeckId: null,
+            stats: null,
+            statsStatus: "idle",
+            statsError: null,
             restoringRoom: false,
             wsStatus: "stopped",
             notice: {
@@ -387,6 +420,11 @@ export const useAppStore = create<AppState>()((set, get) => {
           observation: null,
           events: [],
           selection: null,
+          decks: [],
+          selectedDeckId: null,
+          stats: null,
+          statsStatus: "idle",
+          statsError: null,
           actionPending: false,
           restoringRoom: false,
           wsStatus: "stopped",
@@ -450,6 +488,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       events: [],
       selection: null,
       actionPending: false,
+      decks: [],
+      selectedDeckId: null,
       stats: null,
       statsStatus: "idle",
       statsError: null,
@@ -584,22 +624,30 @@ export const useAppStore = create<AppState>()((set, get) => {
     clearPending: () => set({ pendingUser: null, pendingMessage: null }),
 
     loadCatalog: async () => {
-      const [packsResponse, decksResponse] = await Promise.all([
-        api.packs(),
-        api.decks(),
-      ]);
+      const packsResponse = await api.packs();
       const cards = Object.fromEntries(
         packsResponse.cards.map((card) => [card.id, card]),
       );
       const emotes = packsResponse.packs.flatMap((pack) =>
         pack.emotes.map((emote) => ({ ...emote, packId: pack.id })),
       );
-      const decks = decksResponse.decks;
+      let decks = packsResponse.presetDecks;
+      try {
+        const decksResponse = await api.decks();
+        if (decksResponse.decks.length > 0) decks = decksResponse.decks;
+      } catch {
+        // Presets still let the player start even if the cabinet list fails.
+      }
+      const userId = get().user?.id;
       const current = get().selectedDeckId;
+      const remembered = readSelectedDeckId(userId);
       const selectedDeckId =
         current && decks.some((deck) => deck.id === current)
           ? current
-          : (decks[0]?.id ?? null);
+          : remembered && decks.some((deck) => deck.id === remembered)
+            ? remembered
+            : (decks[0]?.id ?? null);
+      writeSelectedDeckId(userId, selectedDeckId);
       set({
         packs: packsResponse.packs,
         cards,
@@ -615,6 +663,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     selectDeck: (deckId) => {
+      writeSelectedDeckId(get().user?.id, deckId);
       set({ selectedDeckId: deckId });
       const room = get().room;
       if (room && room.status === "waiting") {
@@ -638,6 +687,7 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     createDeck: async (input) => {
       const { deck } = await api.createDeck(input);
+      writeSelectedDeckId(get().user?.id, deck.id);
       set({ decks: [...get().decks, deck], selectedDeckId: deck.id });
       return deck;
     },
@@ -653,13 +703,12 @@ export const useAppStore = create<AppState>()((set, get) => {
     deleteDeck: async (deckId) => {
       await api.deleteDeck(deckId);
       const decks = get().decks.filter((deck) => deck.id !== deckId);
-      set({
-        decks,
-        selectedDeckId:
-          get().selectedDeckId === deckId
-            ? (decks[0]?.id ?? null)
-            : get().selectedDeckId,
-      });
+      const selectedDeckId =
+        get().selectedDeckId === deckId
+          ? (decks[0]?.id ?? null)
+          : get().selectedDeckId;
+      writeSelectedDeckId(get().user?.id, selectedDeckId);
+      set({ decks, selectedDeckId });
     },
 
     loadStats: async () => {
@@ -708,6 +757,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           : room.p2?.userId === user?.id
             ? room.p2
             : null;
+      if (own?.deckId) writeSelectedDeckId(user?.id, own.deckId);
       set({
         room,
         restoringRoom: false,

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Check,
@@ -10,7 +10,6 @@ import {
   Search,
   Sparkles,
   Trash2,
-  X,
 } from "lucide-react";
 import type {
   CardDefinition,
@@ -25,11 +24,14 @@ import {
   leaderCards,
   maxCopiesFor,
   MIN_DECK_CARDS,
+  toDeckPayload,
+  unresolvableCards,
   validateDeckDraft,
   type DeckDraft,
 } from "../deck-builder.js";
 import { useAppStore } from "../store.js";
 import { CardPortrait } from "./CardPortrait.js";
+import { ConfirmDialog } from "./ConfirmDialog.js";
 
 const RARITIES: Array<{ id: CardRarity | "all"; label: string }> = [
   { id: "all", label: "All" },
@@ -88,12 +90,14 @@ export function DeckBuilder({
   onClose,
   onSaved,
   onPlay,
+  onDirtyChange,
 }: {
   cards: Record<string, CardDefinition>;
   initial: DeckEditorSeed;
   onClose: () => void;
   onSaved: (deck: DeckDefinition) => void;
   onPlay: (deckId: string) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const createDeck = useAppStore((state) => state.createDeck);
   const updateDeck = useAppStore((state) => state.updateDeck);
@@ -114,7 +118,46 @@ export function DeckBuilder({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"save" | "delete" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [revision, setRevision] = useState(initial.deckId ? 0 : 1);
+  const [savedRevision, setSavedRevision] = useState(0);
+  const revisionRef = useRef(initial.deckId ? 0 : 1);
+  const dirty = revision !== savedRevision;
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => onDirtyChange?.(false);
+  }, [onDirtyChange]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
+  function markDirty() {
+    revisionRef.current += 1;
+    setRevision(revisionRef.current);
+  }
+
+  function requestClose() {
+    if (dirty) {
+      setConfirmLeave(true);
+      return;
+    }
+    onClose();
+  }
 
   const leaders = useMemo(() => leaderCards(cards), [cards]);
   const tags = useMemo(() => catalogTags(cards), [cards]);
@@ -152,53 +195,73 @@ export function DeckBuilder({
     100,
     Math.round((summary.totalProvision / Math.max(1, summary.provisionBudget)) * 100),
   );
+  const brokenCards = useMemo(
+    () => unresolvableCards(cardIds, cards),
+    [cardIds, cards],
+  );
   const canSave =
     validation.valid && name.trim().length > 0 && busy === null;
+  const saved = Boolean(deckId) && !dirty;
 
   function addCard(card: CardDefinition) {
-    if (card.type === "leader") return;
+    if (card.type === "leader" || busy !== null) return;
     setPreviewCardId(card.id);
     setCardIds((current) => {
       const count = current.filter((cardId) => cardId === card.id).length;
       if (count >= maxCopiesFor(card.rarity)) return current;
       return [...current, card.id];
     });
-    setSaved(false);
+    markDirty();
   }
 
   function removeCard(cardId: string) {
-    setSaved(false);
+    if (busy !== null) return;
     setCardIds((current) => {
       const index = current.lastIndexOf(cardId);
       if (index === -1) return current;
       return [...current.slice(0, index), ...current.slice(index + 1)];
     });
+    markDirty();
+  }
+
+  function removeBrokenCard(cardId: string) {
+    if (busy !== null) return;
+    setCardIds((current) => current.filter((entry) => entry !== cardId));
+    markDirty();
   }
 
   function chooseLeader(card: CardDefinition) {
-    if (card.type !== "leader") return;
+    if (card.type !== "leader" || busy !== null) return;
     setLeaderCardId(card.id);
     setPreviewCardId(card.id);
-    setSaved(false);
+    markDirty();
   }
 
   async function save() {
     if (!canSave) return;
+    const revisionAtSave = revisionRef.current;
     setBusy("save");
     setSaveError(null);
     try {
-      const payload = {
-        name: name.trim(),
-        description: description.trim() || undefined,
+      const payload = toDeckPayload({
+        name,
+        description,
         leaderCardId,
         cardIds,
-      };
+      });
       const deck = deckId
         ? await updateDeck(deckId, payload)
         : await createDeck(payload);
       setDeckId(deck.id);
-      setSaved(true);
-      notify("info", "Deck saved to your cabinet.");
+      setSavedRevision(revisionAtSave);
+      if (revisionRef.current === revisionAtSave) {
+        notify("info", "Deck saved to your cabinet.");
+      } else {
+        notify(
+          "info",
+          "Deck saved, but newer edits are still unsaved. Saving again will keep them.",
+        );
+      }
       onSaved(deck);
     } catch (err) {
       setSaveError(readError(err));
@@ -213,6 +276,7 @@ export function DeckBuilder({
     setSaveError(null);
     try {
       await deleteDeck(deckId);
+      setConfirmDelete(false);
       notify("info", "Deck deleted.");
       onClose();
     } catch (err) {
@@ -224,13 +288,18 @@ export function DeckBuilder({
   }
 
   return (
-    <div className="deck-editor-screen" data-testid="deck-editor">
+    <div
+      className="deck-editor-screen"
+      data-testid="deck-editor"
+      data-dirty={dirty ? "true" : "false"}
+      data-busy={busy ?? "false"}
+    >
       <div className="editor-toolbar">
         <button
           type="button"
           className="text-button editor-back"
           data-testid="back-to-decks"
-          onClick={onClose}
+          onClick={requestClose}
         >
           <ArrowLeft size={15} />
           All decks
@@ -244,9 +313,10 @@ export function DeckBuilder({
             aria-label="Deck name"
             value={name}
             maxLength={80}
+            disabled={busy !== null}
             onChange={(event) => {
               setName(event.target.value);
-              setSaved(false);
+              markDirty();
             }}
           />
         </div>
@@ -263,39 +333,16 @@ export function DeckBuilder({
             </button>
           ) : null}
           {deckId ? (
-            confirmDelete ? (
-              <span className="delete-confirm" role="group" aria-label="Confirm delete">
-                <span>Delete this deck?</span>
-                <button
-                  type="button"
-                  className="button button-danger button-small"
-                  data-testid="confirm-delete"
-                  disabled={busy !== null}
-                  onClick={() => void removeDeck()}
-                >
-                  Delete
-                </button>
-                <button
-                  type="button"
-                  className="icon-button is-small"
-                  aria-label="Cancel delete"
-                  onClick={() => setConfirmDelete(false)}
-                >
-                  <X size={14} />
-                </button>
-              </span>
-            ) : (
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Delete deck"
-                title="Delete deck"
-                data-testid="delete-deck"
-                onClick={() => setConfirmDelete(true)}
-              >
-                <Trash2 size={16} />
-              </button>
-            )
+            <button
+              type="button"
+              className="button button-outline button-small"
+              data-testid="delete-deck"
+              disabled={busy !== null}
+              onClick={() => setConfirmDelete(true)}
+            >
+              <Trash2 size={14} />
+              Delete
+            </button>
           ) : null}
           <button
             type="button"
@@ -312,10 +359,19 @@ export function DeckBuilder({
               </>
             ) : (
               <>
-                <Save size={15} /> Save deck
+                <Save size={15} /> {deckId ? "Save changes" : "Save deck"}
               </>
             )}
           </button>
+          <span className="save-status" data-testid="save-status" aria-live="polite">
+            {busy === "save"
+              ? "Saving"
+              : dirty
+                ? "Unsaved changes"
+                : deckId
+                  ? "All changes saved"
+                  : "New draft"}
+          </span>
         </div>
       </div>
 
@@ -412,6 +468,7 @@ export function DeckBuilder({
                     data-testid="catalog-card"
                     data-card-id={card.id}
                     data-rarity={card.rarity}
+                    data-tags={card.tags.join("|")}
                     title={
                       atLimit
                         ? `${card.name} — copy limit reached`
@@ -422,6 +479,7 @@ export function DeckBuilder({
                     }. ${cardPowerLabel(card)}. ${
                       atLimit ? "Copy limit reached." : "Add to deck."
                     }`}
+                    disabled={busy !== null}
                     onFocus={() => setPreviewCardId(card.id)}
                     onMouseEnter={() => setPreviewCardId(card.id)}
                     onClick={() => addCard(card)}
@@ -459,7 +517,7 @@ export function DeckBuilder({
           )}
         </section>
 
-        <aside className="builder-deck" aria-labelledby="deck-rail-heading">
+        <aside className="builder-summary" aria-labelledby="deck-rail-heading">
           <div className="builder-section-head">
             <div>
               <p className="eyebrow">Your hand</p>
@@ -478,9 +536,10 @@ export function DeckBuilder({
               placeholder="What is this hand trying to do?"
               maxLength={500}
               value={description}
+              disabled={busy !== null}
               onChange={(event) => {
                 setDescription(event.target.value);
-                setSaved(false);
+                markDirty();
               }}
             />
           </label>
@@ -523,6 +582,7 @@ export function DeckBuilder({
                   aria-pressed={leaderCardId === card.id}
                   aria-label={`Choose ${card.name} as leader`}
                   title={card.name}
+                  disabled={busy !== null}
                   onClick={() => chooseLeader(card)}
                 >
                   <CardPortrait card={card} />
@@ -566,7 +626,11 @@ export function DeckBuilder({
             </div>
           </section>
 
-          <div className={`deck-validity ${validation.valid ? "is-valid" : ""}`}>
+          <div
+            className={`deck-validity ${validation.valid ? "is-valid" : ""}`}
+            role="status"
+            aria-live="polite"
+          >
             <span className="validity-mark" aria-hidden="true">
               {validation.valid ? <Check size={14} /> : <Sparkles size={14} />}
             </span>
@@ -587,7 +651,7 @@ export function DeckBuilder({
           </div>
 
           {validation.errors.length > 0 ? (
-            <ul className="deck-errors" data-testid="deck-errors">
+            <ul className="deck-errors" data-testid="deck-errors" aria-live="polite">
               {validation.errors.slice(0, 5).map((error) => (
                 <li key={`${error.code}-${error.cardId ?? ""}`}>
                   <span>{error.code.replaceAll("_", " ").toLowerCase()}</span>
@@ -596,9 +660,55 @@ export function DeckBuilder({
               ))}
             </ul>
           ) : null}
+        </aside>
+
+        <aside className="builder-deck-list" aria-labelledby="deck-list-heading">
+          <div className="builder-section-head">
+            <div>
+              <p className="eyebrow">In the hand</p>
+              <h2 id="deck-list-heading">Cards in deck</h2>
+            </div>
+            <span className="deck-count">{summary.totalCards} cards</span>
+          </div>
 
           <div className="deck-card-list" aria-label="Cards in deck">
-            {deckRows.length === 0 ? (
+            {brokenCards.length > 0 ? (
+              <div className="deck-broken" data-testid="unresolvable-cards">
+                <strong>Unresolvable entries</strong>
+                <p>Remove these before this hand can pass validation.</p>
+                {brokenCards.map((entry) => (
+                  <div
+                    key={entry.cardId}
+                    className="deck-broken-row"
+                    data-testid="unresolvable-row"
+                    data-card-id={entry.cardId}
+                  >
+                    <div>
+                      <strong>
+                        {entry.reason === "leader"
+                          ? "Leader placed in deck"
+                          : "Unknown card"}
+                      </strong>
+                      <span>
+                        {entry.cardId} · {entry.count}{" "}
+                        {entry.count === 1 ? "copy" : "copies"}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="button button-outline button-small"
+                      data-testid="remove-unresolvable"
+                      disabled={busy !== null}
+                      onClick={() => removeBrokenCard(entry.cardId)}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            {deckRows.length === 0 && brokenCards.length === 0 ? (
               <div className="deck-empty">
                 <strong>The deck is empty.</strong>
                 <p>Pick cards from the collection to begin.</p>
@@ -627,6 +737,7 @@ export function DeckBuilder({
                         className="icon-button is-small"
                         data-testid="remove-card"
                         aria-label={`Remove one ${card.name}`}
+                        disabled={busy !== null}
                         onClick={() => removeCard(card.id)}
                       >
                         <Minus size={12} />
@@ -636,7 +747,7 @@ export function DeckBuilder({
                         type="button"
                         className="icon-button is-small"
                         aria-label={`Add another ${card.name}`}
-                        disabled={count >= max}
+                        disabled={busy !== null || count >= max}
                         onClick={() => addCard(card)}
                       >
                         <Plus size={12} />
@@ -713,8 +824,9 @@ export function DeckBuilder({
                     type="button"
                     className="button button-primary preview-add"
                     disabled={
+                      busy !== null ||
                       (summary.copies.get(previewCard.id) ?? 0) >=
-                      maxCopiesFor(previewCard.rarity)
+                        maxCopiesFor(previewCard.rarity)
                     }
                     onClick={() => addCard(previewCard)}
                   >
@@ -729,6 +841,38 @@ export function DeckBuilder({
           )}
         </aside>
       </div>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this deck?"
+        body="The deck will be removed from the cabinet. Match history that used it stays intact."
+        confirmLabel="Delete deck"
+        cancelLabel="Keep deck"
+        tone="danger"
+        testId="delete-dialog"
+        confirmTestId="confirm-delete"
+        cancelTestId="cancel-delete"
+        returnFocusSelector='[data-testid="delete-deck"]'
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => void removeDeck()}
+      />
+
+      <ConfirmDialog
+        open={confirmLeave}
+        title="Discard unsaved changes?"
+        body="This draft has changes that have not reached the server. Leaving now will discard them."
+        confirmLabel="Discard changes"
+        cancelLabel="Keep editing"
+        testId="dirty-dialog"
+        confirmTestId="discard-changes"
+        cancelTestId="keep-editing"
+        returnFocusSelector='[data-testid="back-to-decks"]'
+        onCancel={() => setConfirmLeave(false)}
+        onConfirm={() => {
+          setConfirmLeave(false);
+          onClose();
+        }}
+      />
     </div>
   );
 }

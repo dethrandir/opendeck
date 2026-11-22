@@ -72,11 +72,25 @@ export const UserCardStatEntrySchema = z.object({
   timesPlayed: z.number().int().min(0),
   wins: z.number().int().min(0),
   losses: z.number().int().min(0),
+  draws: z.number().int().min(0).default(0),
+  /** Wins / matches in which the card was played, with draws in the denominator. */
   winRate: z.number().min(0).max(1),
   totalDamage: z.number().int().min(0),
   totalBoost: z.number().int().min(0),
 });
 export type UserCardStatEntry = z.infer<typeof UserCardStatEntrySchema>;
+
+export const UserLeaderStatEntrySchema = z.object({
+  leaderCardId: z.string().min(1),
+  leaderName: z.string().min(1),
+  matchesPlayed: z.number().int().min(0),
+  wins: z.number().int().min(0),
+  losses: z.number().int().min(0),
+  draws: z.number().int().min(0),
+  /** Wins / matches played with this leader, with draws in the denominator. */
+  winRate: z.number().min(0).max(1),
+});
+export type UserLeaderStatEntry = z.infer<typeof UserLeaderStatEntrySchema>;
 
 export const UserRivalryEntrySchema = z.object({
   opponentUserId: z.string().min(1),
@@ -107,6 +121,7 @@ export type RecentMatchEntry = z.infer<typeof RecentMatchEntrySchema>;
 export const UserStatsResponseSchema = z.object({
   stats: UserStatsAggregateSchema,
   topCards: z.array(UserCardStatEntrySchema),
+  leaderStats: z.array(UserLeaderStatEntrySchema).default([]),
   rivalries: z.array(UserRivalryEntrySchema),
   recentMatches: z.array(RecentMatchEntrySchema),
 });
