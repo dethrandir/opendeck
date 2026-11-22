@@ -45,6 +45,24 @@ Uses Node's native `node:sqlite` (`DatabaseSync`) with WAL mode, versioned SQL m
 - `user_stats`: `userId` (PK), `matchesPlayed`, `wins`, `losses`, `draws`, `roundsWon`, `roundsLost`, `currentWinStreak`, `bestWinStreak`, `highestRoundPower`, `totalDamageDealt`, `totalBoostGiven`, `totalCardsPlayed`, `totalEmotesSent`, `updatedAt`.
 - `user_card_stats`: `(userId, cardId)` PK, `timesPlayed`, `wins`, `losses`, `totalDamage`, `totalBoost`.
 
+### Durable Episode Dataset (Migration 003)
+Every server-hosted game is recorded by a single synchronous `EpisodeRecorder` called from `MatchOrchestrator` and `SandboxService`, never from routes. An episode id (`ep_<uuid>`) is separate from the engine match id, so a rematch or sandbox reset creates a new episode and links it with `parent_episode_id`.
+- `dataset_meta`: install-local dataset metadata. `pseudonym_salt` is a random 32-byte HMAC key and is never exported.
+- `dataset_content_snapshots`: versioned, self-contained packs/cards/decks/scripts keyed by their SHA-256. Replay rebuilds the registry from this row and never reads the live `packs/` directory.
+- `episodes`: kind (`pvp` | `bot` | `sandbox`), initial state (seed, exact `firstPlayer`, resolved starter, rules/build/content manifest, deck snapshots), initial per-seat observations, outcome, final state hash, sandbox logs, `recording_status` (`ok` | `degraded`) and `status` (`active` | `completed` | `interrupted`) with an explicit interruption reason.
+- `episode_seats`: one row per seat with role (`human` | `bot`), an HMAC pseudonym (`pl_…`) for humans, deck/leader/card snapshots, and bot policy/version/difficulty. Raw user ids, usernames, display names and room codes are never stored.
+- `episode_steps`: ordered accepted decisions (`action` or sandbox `spawn`) with actor seat/kind, the action JSON, both seats' pre-action sanitized observations and their hash, and the event seq range.
+- `episode_events`: the raw engine event stream as privileged replay truth.
+
+Each accepted action commits its step, new events and activity timestamp in one SQLite transaction. A failed write marks the episode `degraded` and is logged; gameplay is never rolled back or failed. On boot, any still-active episode from a previous process is reconciled to `interrupted` / `server_restart`; live-but-unfinished episodes export as `partial`. A sandbox reset, disposal, TTL sweep, capacity eviction or graceful shutdown records the corresponding interruption reason. Sandbox rows are always `ranked_eligible = 0` and never touch `matches`, match stats or user stats.
+
+`GET /health` also returns `contentHash` (the SHA-256 of the current content snapshot) and dataset records include `buildId` from `OPENDECK_BUILD_ID` plus `rulesVersion`/schema/resource versions. `contentSha256` is the authoritative content identity; the build id distinguishes server code.
+
+### Dataset export and replay
+- `GET /api/v1/admin/dataset/export` — administrator-only, `Cache-Control: no-store`, `application/x-ndjson` attachment. Query: `episodeId`, `view=truth|seat`, `seat=p1|p2|spectator`, opaque `cursor`, `limit` (max 500). Truth emits the content snapshot once per hash, initial state, raw events, ordered steps/observations and final outcome/hash. Seat view omits content, initial truth, decks, steps and private opponent draw ids; it emits only that viewer's initial observation, events redacted with `redactEventForViewer` and that viewer's observations. A trailing `{"type":"page","nextCursor":…}` appears when more episodes remain.
+- `GET /api/v1/admin/dataset/episodes` — administrator-only paginated summaries without truth payloads.
+- `apps/server/src/dataset/replay.ts` — `verifyDataset(jsonl)` reconstructs each episode from its stored content snapshot and exact initial state, replays accepted actions/spawns, compares pre-action observation hashes, event seq/type/payload (timestamps ignored), terminal state hash and outcome, and accepts `partial`/terminal-but-unfinalized data with an explicit report. Failure codes: `SCHEMA_UNSUPPORTED`, `CONTENT_MISMATCH`, `ACTION_REJECTED`, `EVENT_MISMATCH`, `OBSERVATION_MISMATCH`, `FINAL_STATE_MISMATCH`, `MISSING_CONTENT`.
+
 ### Future Meta-Game Layer (Ready from Day 1, Inactive when `UNLOCK_ALL_CARDS=true`)
 - `user_currencies`: `(userId, currencyCode)` PK, `balance` (e.g. `gold`, `scraps`, `tickets`).
 - `user_card_ownership`: `(userId, cardId)` PK, `quantity`, `foilQuantity`, `acquiredAt`.

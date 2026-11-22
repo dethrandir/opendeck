@@ -13,6 +13,7 @@ import { loadConfig, type ServerConfig } from "./config.js";
 import { openDatabase, runMigrations } from "./db/database.js";
 import { ApiKeysRepo } from "./db/repos/api-keys-repo.js";
 import { DecksRepo } from "./db/repos/decks-repo.js";
+import { EpisodesRepo } from "./db/repos/episodes-repo.js";
 import { InvitesRepo } from "./db/repos/invites-repo.js";
 import { MatchesRepo } from "./db/repos/matches-repo.js";
 import { MetaRepo } from "./db/repos/meta-repo.js";
@@ -22,6 +23,7 @@ import { UsersRepo } from "./db/repos/users-repo.js";
 import { registerAdminRoutes } from "./routes/admin.routes.js";
 import { registerApiKeysRoutes } from "./routes/api-keys.routes.js";
 import { registerAuthRoutes } from "./routes/auth.routes.js";
+import { registerDatasetsRoutes } from "./routes/datasets.routes.js";
 import { registerDecksRoutes } from "./routes/decks.routes.js";
 import { registerPacksRoutes } from "./routes/packs.routes.js";
 import { registerRoomsAndMatchesRoutes } from "./routes/rooms-matches.routes.js";
@@ -29,6 +31,7 @@ import { registerSandboxRoutes } from "./routes/sandbox.routes.js";
 import { registerSystemRoutes } from "./routes/system.routes.js";
 import { registerWsRoute } from "./routes/ws.routes.js";
 import { DeckService } from "./services/deck-service.js";
+import { EpisodeRecorder } from "./services/episode-recorder.js";
 import { MatchOrchestrator } from "./services/match-orchestrator.js";
 import { PackService } from "./services/pack-service.js";
 import { SandboxService } from "./services/sandbox-service.js";
@@ -77,6 +80,7 @@ export async function buildApp(
   const matchesRepo = new MatchesRepo(db);
   const statsRepo = new StatsRepo(db);
   const metaRepo = new MetaRepo(db);
+  const episodesRepo = new EpisodesRepo(db);
 
   const authService = new AuthService(
     config,
@@ -88,12 +92,20 @@ export async function buildApp(
 
   const packService = await PackService.create(config.packsDir, options.registry);
   const deckService = new DeckService(config, packService, decksRepo, metaRepo);
+  const recorder = new EpisodeRecorder(episodesRepo);
+  // A previous process cannot still own an active episode. Label the left-over
+  // rows before serving so operators and exports never see a phantom live game.
+  episodesRepo.reconcileActive("server_restart");
+  matchesRepo.abortActiveMatches();
   const orchestrator = new MatchOrchestrator(
     packService,
     deckService,
     matchesRepo,
+    { recorder },
   );
-  const sandboxService = new SandboxService(packService, deckService);
+  const sandboxService = new SandboxService(packService, deckService, {
+    recorder,
+  });
 
   const app = Fastify({
     logger: options.logger ?? false,
@@ -209,6 +221,7 @@ export async function buildApp(
   registerApiKeysRoutes(app, { authService, apiKeysRepo, orchestrator });
   registerPacksRoutes(app, { config, authService, packService });
   registerDecksRoutes(app, { authService, deckService });
+  registerDatasetsRoutes(app, { authService, episodesRepo });
   registerRoomsAndMatchesRoutes(app, {
     authService,
     orchestrator,

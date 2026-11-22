@@ -20,6 +20,7 @@ import type {
 } from "@opendeck/shared";
 import { chooseBotAction } from "./bot-ai.js";
 import type { DeckService } from "./deck-service.js";
+import type { EpisodeHandle, EpisodeRecorder } from "./episode-recorder.js";
 import { OrchestratorError } from "./match-orchestrator.js";
 import type { PackService } from "./pack-service.js";
 
@@ -36,6 +37,8 @@ export interface SandboxLifecycleOptions {
   sweepIntervalMs?: number;
   /** Injectable clock for deterministic lifecycle tests. */
   now?: () => number;
+  /** Durable dataset recorder. Tests and older callers may omit it. */
+  recorder?: EpisodeRecorder | null;
 }
 
 interface SandboxEntry {
@@ -46,6 +49,7 @@ interface SandboxEntry {
   p1DeckId: string;
   p2DeckId: string;
   session: MatchSession;
+  episode: EpisodeHandle | null;
   lastUsedAt: number;
   inUse: number;
 }
@@ -55,6 +59,7 @@ export class SandboxService {
   private readonly maxSessions: number;
   private readonly ttlMs: number;
   private readonly now: () => number;
+  private readonly recorder: EpisodeRecorder | null;
   private readonly sweeper: ReturnType<typeof setInterval>;
 
   constructor(
@@ -68,6 +73,7 @@ export class SandboxService {
     );
     this.ttlMs = Math.max(1, Math.floor(options.ttlMs ?? DEFAULT_SESSION_TTL_MS));
     this.now = options.now ?? Date.now;
+    this.recorder = options.recorder ?? null;
     this.sweeper = setInterval(
       () => this.pruneAbandoned(),
       Math.max(10, options.sweepIntervalMs ?? DEFAULT_SWEEP_INTERVAL_MS),
@@ -91,7 +97,7 @@ export class SandboxService {
     const p2DeckId = input.p2DeckId ?? this.pickDefaultDeckId(1);
 
     this.ensureCapacity();
-    const session = await this.buildSession(
+    const built = await this.buildSession(
       matchId,
       ownerUserId,
       p1DeckId,
@@ -99,6 +105,7 @@ export class SandboxService {
       input.seed,
       input.skipMulligan,
     );
+    const { session } = built;
 
     const entry: SandboxEntry = {
       matchId,
@@ -108,6 +115,7 @@ export class SandboxService {
       p1DeckId,
       p2DeckId,
       session,
+      episode: null,
       lastUsedAt: this.now(),
       inUse: 0,
     };
@@ -119,6 +127,7 @@ export class SandboxService {
       throw err;
     }
     this.sessions.set(matchId, entry);
+    entry.episode = this.startSandboxEpisode(entry, built, input.skipMulligan);
 
     if (input.mode === "vs_bot") {
       this.runBotIfNeeded(entry);
@@ -148,6 +157,10 @@ export class SandboxService {
         );
       }
 
+      const decision =
+        entry.episode && this.recorder
+          ? this.recorder.captureDecision(entry.session, entry.episode)
+          : null;
       try {
         applyAction(entry.session, side, action);
       } catch (err) {
@@ -156,10 +169,20 @@ export class SandboxService {
         }
         throw err;
       }
+      if (entry.episode && this.recorder) {
+        this.recorder.recordStep(entry.episode, decision, {
+          session: entry.session,
+          seat: side,
+          actorKind: "sandbox_human",
+          stepKind: "action",
+          action,
+        });
+      }
 
       if (entry.mode === "vs_bot" && entry.session.phase !== "finished") {
         this.runBotIfNeeded(entry);
       }
+      this.finishIfDone(entry);
 
       return this.buildStateResponse(entry);
     });
@@ -199,6 +222,10 @@ export class SandboxService {
         }
       }
 
+      const decision =
+        entry.episode && this.recorder
+          ? this.recorder.captureDecision(entry.session, entry.episode)
+          : null;
       try {
         spawnCard(entry.session, {
           side: input.side,
@@ -213,6 +240,21 @@ export class SandboxService {
         }
         throw err;
       }
+      if (entry.episode && this.recorder) {
+        this.recorder.recordStep(entry.episode, decision, {
+          session: entry.session,
+          seat: input.side,
+          actorKind: "sandbox_human",
+          stepKind: "spawn",
+          action: {
+            side: input.side,
+            cardId: input.cardId,
+            zone: input.zone,
+            row: resolvedRow ?? null,
+          },
+        });
+      }
+      this.finishIfDone(entry);
 
       return this.buildStateResponse(entry);
     });
@@ -237,7 +279,7 @@ export class SandboxService {
       const p2DeckId = input.p2DeckId ?? entry.p2DeckId;
       // Build the replacement first so a missing deck or Lua failure leaves
       // the working table intact. Disposal happens only after success.
-      const nextSession = await this.buildSession(
+      const built = await this.buildSession(
         matchId,
         ownerUserId,
         p1DeckId,
@@ -245,6 +287,7 @@ export class SandboxService {
         input.seed,
         input.skipMulligan,
       );
+      const nextSession = built.session;
 
       if (this.sessions.get(matchId) !== entry) {
         disposeMatch(nextSession);
@@ -256,15 +299,30 @@ export class SandboxService {
       }
 
       const previousSession = entry.session;
+      const previousEpisode = entry.episode;
+      if (previousEpisode && this.recorder) {
+        this.recorder.interruptEpisode(
+          previousEpisode,
+          "sandbox_reset",
+          previousSession,
+        );
+      }
       entry.p1DeckId = p1DeckId;
       entry.p2DeckId = p2DeckId;
       entry.botStrategy = input.botStrategy ?? entry.botStrategy;
       entry.session = nextSession;
       disposeMatch(previousSession);
+      entry.episode = this.startSandboxEpisode(
+        entry,
+        built,
+        input.skipMulligan,
+        previousEpisode?.episodeId ?? null,
+      );
 
       if (entry.mode === "vs_bot") {
         this.runBotIfNeeded(entry);
       }
+      this.finishIfDone(entry);
 
       return this.buildStateResponse(entry);
     } finally {
@@ -291,7 +349,7 @@ export class SandboxService {
         "This sandbox is busy; try again in a moment",
       );
     }
-    this.removeEntry(entry);
+    this.removeEntry(entry, "sandbox_disposed");
   }
 
   /**
@@ -304,7 +362,7 @@ export class SandboxService {
     for (const entry of this.sessions.values()) {
       if (entry.inUse > 0) continue;
       if (now - entry.lastUsedAt < this.ttlMs) continue;
-      this.removeEntry(entry);
+      this.removeEntry(entry, "sandbox_ttl");
       removed += 1;
     }
     return removed;
@@ -313,6 +371,13 @@ export class SandboxService {
   disposeAll(): void {
     clearInterval(this.sweeper);
     for (const entry of this.sessions.values()) {
+      if (entry.episode && this.recorder) {
+        this.recorder.interruptEpisode(
+          entry.episode,
+          "server_shutdown",
+          entry.session,
+        );
+      }
       disposeMatch(entry.session);
     }
     this.sessions.clear();
@@ -325,17 +390,24 @@ export class SandboxService {
     p2DeckId: string,
     seed: string | undefined,
     skipMulligan: boolean,
-  ): Promise<MatchSession> {
+  ): Promise<{
+    session: MatchSession;
+    seed: string;
+    skipMulligan: boolean;
+    p1Deck: NonNullable<ReturnType<DeckService["findUsableDeck"]>>;
+    p2Deck: NonNullable<ReturnType<DeckService["findUsableDeck"]>>;
+  }> {
     const p1Deck = this.deckService.findUsableDeck(p1DeckId, ownerUserId);
     const p2Deck = this.deckService.findUsableDeck(p2DeckId, ownerUserId);
     if (!p1Deck || !p2Deck) {
       throw new OrchestratorError(404, "DECK_NOT_FOUND", "Sandbox deck not found");
     }
 
-    return createMatch({
+    const resolvedSeed = seed ?? crypto.randomBytes(8).toString("hex");
+    const session = await createMatch({
       matchId,
       mode: "sandbox",
-      seed: seed ?? crypto.randomBytes(8).toString("hex"),
+      seed: resolvedSeed,
       firstPlayer: "p1",
       skipMulligan,
       registry: this.packService.getRegistry(),
@@ -352,6 +424,7 @@ export class SandboxService {
         cardIds: p2Deck.cardIds,
       },
     });
+    return { session, seed: resolvedSeed, skipMulligan, p1Deck, p2Deck };
   }
 
   private runBotIfNeeded(entry: SandboxEntry): void {
@@ -366,6 +439,10 @@ export class SandboxService {
         !entry.session.sides.p2.passed;
       if (!canMulligan && !canPlay) break;
 
+      const decision =
+        entry.episode && this.recorder
+          ? this.recorder.captureDecision(entry.session, entry.episode)
+          : null;
       const act = chooseBotAction(
         getObservation(entry.session, "p2"),
         "p2",
@@ -373,7 +450,74 @@ export class SandboxService {
       );
       if (!act) break;
       applyAction(entry.session, "p2", act);
+      if (entry.episode && this.recorder) {
+        this.recorder.recordStep(entry.episode, decision, {
+          session: entry.session,
+          seat: "p2",
+          actorKind: "bot",
+          stepKind: "action",
+          action: act,
+        });
+      }
     }
+    this.finishIfDone(entry);
+  }
+
+  private startSandboxEpisode(
+    entry: SandboxEntry,
+    built: {
+      session: MatchSession;
+      seed: string;
+      skipMulligan: boolean;
+      p1Deck: NonNullable<ReturnType<DeckService["findUsableDeck"]>>;
+      p2Deck: NonNullable<ReturnType<DeckService["findUsableDeck"]>>;
+    },
+    skipMulligan: boolean,
+    parentEpisodeId: string | null = null,
+  ): EpisodeHandle | null {
+    if (!this.recorder) return null;
+    return this.recorder.startEpisode({
+      session: built.session,
+      kind: "sandbox",
+      seed: built.seed,
+      createOptions: {
+        firstPlayer: "p1",
+        skipMulligan,
+        mode: "sandbox",
+      },
+      registry: built.session.registry,
+      seats: [
+        {
+          seat: "p1",
+          role: "human",
+          userId: entry.ownerUserId,
+          deckId: built.p1Deck.id,
+          leaderCardId: built.p1Deck.leaderCardId,
+          cardIds: built.p1Deck.cardIds,
+        },
+        {
+          seat: "p2",
+          role: entry.mode === "vs_bot" ? "bot" : "human",
+          userId: entry.mode === "vs_bot" ? undefined : entry.ownerUserId,
+          deckId: built.p2Deck.id,
+          leaderCardId: built.p2Deck.leaderCardId,
+          cardIds: built.p2Deck.cardIds,
+          botPolicy: entry.mode === "vs_bot" ? entry.botStrategy : undefined,
+          botDifficulty: entry.mode === "vs_bot" ? entry.botStrategy : undefined,
+        },
+      ],
+      parentEpisodeId,
+      sandboxMode: entry.mode,
+      ownerUserId: entry.ownerUserId,
+    });
+  }
+
+  private finishIfDone(entry: SandboxEntry): void {
+    if (!entry.episode || !this.recorder) return;
+    if (entry.session.phase !== "finished") return;
+    this.recorder.finishEpisode(entry.episode, entry.session, {
+      sandboxLogs: getLogs(entry.session),
+    });
   }
 
   private buildStateResponse(entry: SandboxEntry): SandboxStateResponse {
@@ -419,7 +563,7 @@ export class SandboxService {
           "All sandbox slots are busy; close a sandbox or try again shortly",
         );
       }
-      this.removeEntry(victim);
+      this.removeEntry(victim, "sandbox_evicted");
     }
   }
 
@@ -434,7 +578,10 @@ export class SandboxService {
     return oldest;
   }
 
-  private removeEntry(entry: SandboxEntry): void {
+  private removeEntry(entry: SandboxEntry, reason: string): void {
+    if (entry.episode && this.recorder) {
+      this.recorder.interruptEpisode(entry.episode, reason, entry.session);
+    }
     this.sessions.delete(entry.matchId);
     disposeMatch(entry.session);
   }

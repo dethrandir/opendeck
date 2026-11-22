@@ -27,6 +27,12 @@ const EXPECTED_TABLES = [
   "user_card_ownership",
   "user_cosmetics",
   "reward_ledger",
+  "dataset_meta",
+  "dataset_content_snapshots",
+  "episodes",
+  "episode_seats",
+  "episode_steps",
+  "episode_events",
 ];
 
 describe("Feature #18: SQLite Database, Migrations & Repositories", () => {
@@ -66,8 +72,16 @@ describe("Feature #18: SQLite Database, Migrations & Repositories", () => {
 
       const migrations = db
         .prepare("SELECT version FROM schema_migrations ORDER BY version ASC")
-        .all();
-      expect(migrations.length).toBeGreaterThanOrEqual(1);
+        .all() as Array<{ version: number }>;
+      expect(migrations.map((row) => Number(row.version))).toContain(3);
+
+      const indexes = db
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type='index' AND name IN ('idx_episodes_started', 'idx_episodes_status')",
+        )
+        .all()
+        .map((row) => String((row as { name: string }).name));
+      expect(indexes.sort()).toEqual(["idx_episodes_started", "idx_episodes_status"]);
 
       db.close();
     } finally {

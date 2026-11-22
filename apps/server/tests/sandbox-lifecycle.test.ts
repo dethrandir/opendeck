@@ -83,6 +83,7 @@ function makeService(
   options: {
     maxSessions?: number;
     ttlMs?: number;
+    recorder?: unknown;
   } = {},
 ): SandboxService {
   const service = new SandboxService(packService, deckService, {
@@ -90,6 +91,7 @@ function makeService(
     ttlMs: options.ttlMs ?? 10_000,
     sweepIntervalMs: 60_000,
     now: () => now,
+    recorder: options.recorder as never,
   });
   services.push(service);
   return service;
@@ -269,6 +271,70 @@ describe("SandboxService lifecycle", () => {
         zone: "hand",
       }),
     ).toThrow(/unknown card/i);
+  });
+
+  it("records distinct episode ids and lifecycle interruption reasons", async () => {
+    let n = 0;
+    const recorder = {
+      startEpisode: vi.fn(() => ({
+        episodeId: `ep_${++n}`,
+        nextEventIndex: 0,
+        kind: "sandbox",
+      })),
+      captureDecision: vi.fn(() => ({ p1: {}, p2: {}, sha256: "sha256:x" })),
+      recordStep: vi.fn(),
+      finishEpisode: vi.fn(),
+      interruptEpisode: vi.fn(),
+      reconcileActive: vi.fn(),
+    };
+    const service = makeService({ maxSessions: 1, ttlMs: 100, recorder });
+    const first = await service.create("owner-a", createInput());
+    const firstSession = createdSessions.at(-1)!;
+    expect(recorder.startEpisode).toHaveBeenCalledTimes(1);
+
+    service.dispose(first.matchId, "owner-a");
+    expect(recorder.interruptEpisode).toHaveBeenLastCalledWith(
+      expect.objectContaining({ episodeId: "ep_1" }),
+      "sandbox_disposed",
+      firstSession,
+    );
+
+    const second = await service.create("owner-a", createInput());
+    const secondSession = createdSessions.at(-1)!;
+    await service.reset(second.matchId, "owner-a", { skipMulligan: true });
+    expect(recorder.interruptEpisode).toHaveBeenLastCalledWith(
+      expect.objectContaining({ episodeId: "ep_2" }),
+      "sandbox_reset",
+      secondSession,
+    );
+    const startInput = recorder.startEpisode.mock.calls.at(-1)?.[0] as {
+      parentEpisodeId?: string;
+    };
+    expect(startInput.parentEpisodeId).toBe("ep_2");
+
+    now += 1_000;
+    expect(service.pruneAbandoned()).toBe(1);
+    expect(recorder.interruptEpisode).toHaveBeenLastCalledWith(
+      expect.objectContaining({ episodeId: "ep_3" }),
+      "sandbox_ttl",
+      expect.anything(),
+    );
+
+    await service.create("owner-a", createInput());
+    await service.create("owner-a", createInput());
+    expect(recorder.interruptEpisode).toHaveBeenLastCalledWith(
+      expect.objectContaining({ episodeId: "ep_4" }),
+      "sandbox_evicted",
+      expect.anything(),
+    );
+
+    service.disposeAll();
+    expect(recorder.interruptEpisode).toHaveBeenLastCalledWith(
+      expect.objectContaining({ episodeId: "ep_5" }),
+      "server_shutdown",
+      expect.anything(),
+    );
+    expect(n).toBe(5); // create, reset replacement, create, evicting create
   });
 
   it("disposeAll clears every record and future reads", async () => {

@@ -158,6 +158,21 @@ run the host nginx TLS server for the same hostname at the same time.
   The volume name is `<compose project>_opendeck-data`; confirm it with
   `docker volume ls`.
 
+- The same SQLite volume also holds the durable episode dataset (migrations
+  003+): content snapshots, episodes, seats, accepted steps and events. Back it
+  up with the database as above; there is no separate dataset directory. An
+  abandoned or interrupted game is still a valid labelled row, so restoring the
+  database restores the audit trail too.
+- Set `OPENDECK_BUILD_ID` to the git SHA or CI build id in production. It is
+  exported with each episode alongside `rulesVersion`; `/health` returns
+  `contentHash`, which is the authoritative content-fingerprint check after a
+  pack reload. Episode replay uses the stored snapshot, so later `./packs`
+  edits do not invalidate old episodes.
+- Dataset exports are administrator-only NDJSON downloads (`/api/v1/admin/dataset/export`).
+  They contain pseudonymous player ids but no usernames, credentials, session
+  tokens or content-pack asset bytes. Keep them out of public static hosting and
+  apply the same private-backup handling as the database.
+
 ## Updating and rollback
 
 ```bash

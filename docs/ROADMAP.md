@@ -61,7 +61,10 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 - [ ] User Stats & Profile Panel (win rate, streaks, top cards, rivalries, match history)
 
 ## Faz 4 — Solo Sandbox, Bot/LLM SDK & Docker Deployment
-- [ ] Durable, versioned records of all server-hosted PvP, PvE and sandbox episodes, including interrupted games; private JSONL dataset export and replay verification
+- [x] Durable, versioned records of all server-hosted PvP, PvE and sandbox episodes, including interrupted games; private JSONL dataset export and replay verification
+  - [x] Migration 003 stores content snapshots, episodes, seats, ordered accepted steps/interventions and raw events; PvP/bot/sandbox/rematch/reset episodes get distinct ids, one transaction per action, boot reconciliation (`server_restart`), graceful `server_shutdown` and explicit sandbox reset/dispose/TTL/eviction reasons. Failed writes are labelled `degraded`, not hidden.
+  - [x] Administrator-only `view=truth|seat&seat=…` NDJSON export with cursor pagination, HMAC pseudonyms, no usernames/credentials/session data, hidden-information redaction and a deterministic `verifyDataset` replay from the stored content snapshot.
+  - Verified with real PvP (including rematch), strategic bot, `control_both` and `vs_bot` sandbox matches, a SIGKILL/restart of a temporary local server, cross-role auth and hidden-draw export checks, and replay after a live pack edit/hot reload. See `.superpowers/sdd/2026-11-22-playable-game/task-4-dataset-report.md`.
 - [ ] Private owner playtest of the release candidate; public launch requires explicit approval after play
 - [x] Built-in strategic PvE opponent **available (experimental)**: deterministic utility scorer with bounded lookahead over legal row/target/mulligan/pass/order/leader choices, mandatory heuristic prior/fallback, and only player-visible observations. Targeted decisions, both-seat hidden-information checks, forced fallback, unique-control paired benchmarks and latency are covered.
 - [ ] Validate strategic strength: the pre-registered 64-seed held-out run is slightly below the heuristic (116–129–11; paired 19 better / 27 worse; McNemar p = 0.302; Wilson 95% 0.412–0.536), not a validated improvement. Heuristic remains the default/recommended opponent until a fresh paired evaluation favors strategic.

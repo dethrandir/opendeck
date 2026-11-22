@@ -58,6 +58,20 @@ export class MatchesRepo {
       .run(input.id, input.roomCode, input.mode, input.seed ?? null, startedAt);
   }
 
+  /**
+   * A previous process can leave `active` match rows behind. They never enter
+   * stats, so marking them aborted on boot keeps operations honest without
+   * changing any finished history.
+   */
+  abortActiveMatches(finishedAt = new Date().toISOString()): number {
+    const result = this.db
+      .prepare(
+        "UPDATE matches SET status = 'aborted', finished_at = ? WHERE status = 'active'",
+      )
+      .run(finishedAt);
+    return Number(result.changes);
+  }
+
   finalizeMatchAndStats(input: {
     summary: MatchTelemetrySummary;
     roomCode: string | null;

@@ -1,5 +1,8 @@
 import type { FastifyInstance } from "fastify";
-import { ENGINE_VERSION } from "@opendeck/engine";
+import {
+  ENGINE_VERSION,
+  getCachedContentSnapshot,
+} from "@opendeck/engine";
 import { OPENDECK_PROTOCOL_VERSION } from "@opendeck/shared";
 import type { PackService } from "../services/pack-service.js";
 import { SERVER_VERSION } from "../version.js";
@@ -34,6 +37,7 @@ export function registerSystemRoutes(
     },
     async (_req, reply) => {
       const registry = packService.getRegistry();
+      const { hash } = getCachedContentSnapshot(registry);
       return reply.code(200).send({
         ok: true,
         service: "@opendeck/server",
@@ -42,6 +46,7 @@ export function registerSystemRoutes(
         protocolVersion: OPENDECK_PROTOCOL_VERSION,
         packsLoaded: registry.packs.size,
         cardCount: registry.cards.size,
+        contentHash: hash,
       });
     },
   );

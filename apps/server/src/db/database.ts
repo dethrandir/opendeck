@@ -188,6 +188,92 @@ const MIGRATIONS: Migration[] = [
       ALTER TABLE user_card_stats ADD COLUMN draws INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    version: 3,
+    name: "003_episode_dataset",
+    sql: `
+      CREATE TABLE IF NOT EXISTS dataset_meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS dataset_content_snapshots (
+        sha256 TEXT PRIMARY KEY,
+        schema_version INTEGER NOT NULL,
+        snapshot_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS episodes (
+        id TEXT PRIMARY KEY,
+        schema_version INTEGER NOT NULL,
+        kind TEXT NOT NULL CHECK(kind IN ('pvp','bot','sandbox')),
+        match_id TEXT NOT NULL,
+        parent_episode_id TEXT REFERENCES episodes(id) ON DELETE SET NULL,
+        status TEXT NOT NULL CHECK(status IN ('active','completed','interrupted')),
+        interruption_reason TEXT,
+        ranked_eligible INTEGER NOT NULL CHECK(ranked_eligible IN (0,1)),
+        seed TEXT NOT NULL,
+        content_sha256 TEXT NOT NULL REFERENCES dataset_content_snapshots(sha256),
+        rules_json TEXT NOT NULL,
+        initial_state_json TEXT NOT NULL,
+        initial_state_sha256 TEXT NOT NULL,
+        initial_observations_json TEXT NOT NULL,
+        outcome_json TEXT,
+        final_observations_json TEXT,
+        final_state_sha256 TEXT,
+        sandbox_logs_json TEXT,
+        recording_status TEXT NOT NULL DEFAULT 'ok' CHECK(recording_status IN ('ok','degraded')),
+        recording_error TEXT,
+        started_at TEXT NOT NULL,
+        ended_at TEXT,
+        last_activity_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_episodes_started ON episodes(started_at, id);
+      CREATE INDEX IF NOT EXISTS idx_episodes_status ON episodes(status);
+
+      CREATE TABLE IF NOT EXISTS episode_seats (
+        episode_id TEXT NOT NULL REFERENCES episodes(id) ON DELETE CASCADE,
+        seat TEXT NOT NULL CHECK(seat IN ('p1','p2')),
+        role TEXT NOT NULL CHECK(role IN ('human','bot')),
+        player_pseudonym TEXT,
+        deck_id TEXT,
+        leader_card_id TEXT NOT NULL,
+        card_ids_json TEXT NOT NULL,
+        bot_policy TEXT,
+        bot_policy_version INTEGER,
+        bot_difficulty TEXT,
+        PRIMARY KEY(episode_id, seat)
+      );
+
+      CREATE TABLE IF NOT EXISTS episode_steps (
+        episode_id TEXT NOT NULL REFERENCES episodes(id) ON DELETE CASCADE,
+        ordinal INTEGER NOT NULL,
+        actor_seat TEXT NOT NULL CHECK(actor_seat IN ('p1','p2')),
+        actor_kind TEXT NOT NULL CHECK(actor_kind IN ('human','bot','sandbox_human')),
+        step_kind TEXT NOT NULL CHECK(step_kind IN ('action','spawn')),
+        action_json TEXT NOT NULL,
+        observations_json TEXT NOT NULL,
+        observations_sha256 TEXT NOT NULL,
+        event_seq_first INTEGER,
+        event_seq_last INTEGER,
+        accepted_at TEXT NOT NULL,
+        PRIMARY KEY(episode_id, ordinal)
+      );
+
+      CREATE TABLE IF NOT EXISTS episode_events (
+        episode_id TEXT NOT NULL REFERENCES episodes(id) ON DELETE CASCADE,
+        seq INTEGER NOT NULL,
+        round INTEGER NOT NULL,
+        turn INTEGER NOT NULL,
+        actor_side TEXT,
+        event_type TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY(episode_id, seq)
+      );
+    `,
+  },
 ];
 
 export function openDatabase(databasePath: string): DatabaseSync {

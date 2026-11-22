@@ -26,6 +26,7 @@ import { BOT_SYSTEM_USER_ID, type UserRow } from "../db/repos/users-repo.js";
 import { chooseBotAction } from "./bot-ai.js";
 import type { DeckService } from "./deck-service.js";
 import { EmoteBurstLimiter } from "./emote-limiter.js";
+import type { EpisodeHandle, EpisodeRecorder } from "./episode-recorder.js";
 import type { PackService } from "./pack-service.js";
 
 export interface WsSocketLike {
@@ -46,6 +47,7 @@ interface InternalRoom {
   state: RoomState;
   botDifficulty: BotDifficulty;
   starting: boolean;
+  lastEpisodeId: string | null;
 }
 
 interface ActiveMatchRecord {
@@ -56,6 +58,7 @@ interface ActiveMatchRecord {
   botDifficulty: BotDifficulty;
   playerUserIds: { p1: string; p2: string };
   session: MatchSession;
+  episode: EpisodeHandle | null;
 }
 
 interface FinishedMatchSnapshot {
@@ -89,13 +92,18 @@ export class MatchOrchestrator {
   private readonly connections = new Set<WsConnectionState>();
   private readonly emoteLimiter = new EmoteBurstLimiter(5, 3000);
   private readonly maxFinishedSnapshots: number;
+  private readonly recorder: EpisodeRecorder | null;
 
   constructor(
     private readonly packService: PackService,
     private readonly deckService: DeckService,
     private readonly matchesRepo: MatchesRepo,
-    options: { maxFinishedSnapshots?: number } = {},
+    options: {
+      maxFinishedSnapshots?: number;
+      recorder?: EpisodeRecorder | null;
+    } = {},
   ) {
+    this.recorder = options.recorder ?? null;
     this.maxFinishedSnapshots = Math.max(
       1,
       options.maxFinishedSnapshots ?? DEFAULT_MAX_FINISHED_SNAPSHOTS,
@@ -254,6 +262,7 @@ export class MatchOrchestrator {
       state: room,
       botDifficulty: input.difficulty ?? "heuristic",
       starting: false,
+      lastEpisodeId: null,
     });
     return this.cloneRoom(room);
   }
@@ -678,6 +687,7 @@ export class MatchOrchestrator {
 
     entry.starting = true;
     let session: MatchSession | null = null;
+    let episode: EpisodeHandle | null = null;
     try {
       const p1Deck = this.deckService.findUsableDeck(room.p1.deckId, room.p1.userId);
       const p2Deck = this.deckService.findUsableDeck(
@@ -712,6 +722,41 @@ export class MatchOrchestrator {
         },
       });
 
+      episode =
+        this.recorder?.startEpisode({
+          session,
+          kind: room.mode === "bot" ? "bot" : "pvp",
+          seed,
+          createOptions: {
+            firstPlayer: "coin_flip",
+            skipMulligan: false,
+            mode: room.mode,
+          },
+          registry: session.registry,
+          seats: [
+            {
+              seat: "p1",
+              role: "human",
+              userId: room.p1.userId,
+              deckId: p1Deck.id,
+              leaderCardId: p1Deck.leaderCardId,
+              cardIds: p1Deck.cardIds,
+            },
+            {
+              seat: "p2",
+              role: room.p2.isBot ? "bot" : "human",
+              userId: room.p2.isBot ? undefined : room.p2.userId,
+              deckId: p2Deck.id,
+              leaderCardId: p2Deck.leaderCardId,
+              cardIds: p2Deck.cardIds,
+              botPolicy: room.p2.isBot ? entry.botDifficulty : undefined,
+              botDifficulty: room.p2.isBot ? entry.botDifficulty : undefined,
+            },
+          ],
+          parentEpisodeId: entry.lastEpisodeId,
+        }) ?? null;
+      if (episode) entry.lastEpisodeId = episode.episodeId;
+
       const record: ActiveMatchRecord = {
         matchId,
         roomCode: room.code,
@@ -720,6 +765,7 @@ export class MatchOrchestrator {
         botDifficulty: entry.botDifficulty,
         playerUserIds: { p1: room.p1.userId, p2: room.p2.userId },
         session,
+        episode,
       };
 
       this.matchesRepo.createActiveMatch({
@@ -747,6 +793,9 @@ export class MatchOrchestrator {
       });
     } catch (err) {
       if (session) {
+        if (episode) {
+          this.recorder?.interruptEpisode(episode, "match_start_failed", session);
+        }
         this.activeMatches.delete(session.matchId);
         if (!session.disposed) {
           disposeMatch(session);
@@ -808,6 +857,10 @@ export class MatchOrchestrator {
       }
 
       const prevEventCount = record.session.events.length;
+      const decision =
+        record.episode && this.recorder
+          ? this.recorder.captureDecision(record.session, record.episode)
+          : null;
       let result: { observation: MatchObservation; events: MatchEvent[] };
       try {
         result = applyAction(record.session, callerSide, action);
@@ -819,6 +872,15 @@ export class MatchOrchestrator {
       }
 
       const humanRawEvents = record.session.events.slice(prevEventCount);
+      if (record.episode && this.recorder) {
+        this.recorder.recordStep(record.episode, decision, {
+          session: record.session,
+          seat: callerSide,
+          actorKind: "human",
+          stepKind: "action",
+          action,
+        });
+      }
       this.broadcastMatchEvents(record, humanRawEvents);
 
       if (record.mode === "bot" && record.session.phase !== "finished") {
@@ -934,12 +996,25 @@ export class MatchOrchestrator {
       }
 
       const botObs = getObservation(record.session, botSide);
+      const decision =
+        record.episode && this.recorder
+          ? this.recorder.captureDecision(record.session, record.episode)
+          : null;
       const botAction = chooseBotAction(botObs, botSide, record.botDifficulty);
       if (!botAction) break;
 
       const prevCount = record.session.events.length;
       applyAction(record.session, botSide, botAction);
       const newEvts = record.session.events.slice(prevCount);
+      if (record.episode && this.recorder) {
+        this.recorder.recordStep(record.episode, decision, {
+          session: record.session,
+          seat: botSide,
+          actorKind: "bot",
+          stepKind: "action",
+          action: botAction,
+        });
+      }
       collected.push(...newEvts);
     }
 
@@ -974,9 +1049,14 @@ export class MatchOrchestrator {
       playerUserIds: record.playerUserIds,
     });
 
+    if (record.episode && this.recorder) {
+      this.recorder.finishEpisode(record.episode, record.session);
+    }
+
     const roomEntry = this.rooms.get(record.roomCode);
     if (roomEntry) {
       roomEntry.state.status = "finished";
+      if (record.episode) roomEntry.lastEpisodeId = record.episode.episodeId;
       this.broadcastRoomUpdate(roomEntry.state);
     }
 
@@ -1098,6 +1178,13 @@ export class MatchOrchestrator {
 
   disposeAll(): void {
     for (const record of this.activeMatches.values()) {
+      if (record.episode && this.recorder) {
+        this.recorder.interruptEpisode(
+          record.episode,
+          "server_shutdown",
+          record.session,
+        );
+      }
       disposeMatch(record.session);
     }
     this.activeMatches.clear();
