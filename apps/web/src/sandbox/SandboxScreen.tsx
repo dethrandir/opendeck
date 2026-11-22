@@ -43,7 +43,8 @@ import { BoardSide } from "../components/MatchBoard.js";
 import { sandboxApi, type SandboxReloadResponse } from "./api.js";
 import "./sandbox.css";
 
-const SESSION_STORAGE_KEY = "opendeck.sandbox.session.v1";
+const SESSION_STORAGE_KEY_PREFIX = "opendeck.sandbox.session.v2.";
+const LEGACY_SESSION_STORAGE_KEY = "opendeck.sandbox.session.v1";
 const LOG_POLL_MS = 4_000;
 
 interface StoredSandboxSession {
@@ -54,9 +55,13 @@ interface StoredSandboxSession {
   p2DeckId: string;
 }
 
-function readStoredSession(): StoredSandboxSession | null {
+function storageKey(userId: string): string {
+  return `${SESSION_STORAGE_KEY_PREFIX}${userId}`;
+}
+
+function readStoredSession(userId: string): StoredSandboxSession | null {
   try {
-    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    const raw = window.localStorage.getItem(storageKey(userId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredSandboxSession>;
     if (
@@ -83,17 +88,20 @@ function readStoredSession(): StoredSandboxSession | null {
   }
 }
 
-function writeStoredSession(session: StoredSandboxSession): void {
+function writeStoredSession(
+  userId: string,
+  session: StoredSandboxSession,
+): void {
   try {
-    window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    window.localStorage.setItem(storageKey(userId), JSON.stringify(session));
   } catch {
     // Storage can fail in private windows; the live session still works.
   }
 }
 
-function clearStoredSession(): void {
+function clearStoredSession(userId: string): void {
   try {
-    window.localStorage.removeItem(SESSION_STORAGE_KEY);
+    window.localStorage.removeItem(storageKey(userId));
   } catch {
     // Ignore storage failures.
   }
@@ -186,6 +194,7 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
   const decks = useAppStore((state) => state.decks);
   const user = useAppStore((state) => state.user);
   const loadCatalog = useAppStore((state) => state.loadCatalog);
+  const userId = user?.id ?? null;
 
   const [mode, setMode] = useState<SandboxMode>("control_both");
   const [botStrategy, setBotStrategy] = useState<BotDifficulty>("heuristic");
@@ -197,12 +206,15 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
   const [session, setSession] = useState<SandboxStateResponse | null>(null);
   const [controlSide, setControlSide] = useState<PlayerSide>("p1");
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [recovering, setRecovering] = useState(() => Boolean(readStoredSession()));
+  const [recovering, setRecovering] = useState(() =>
+    userId ? Boolean(readStoredSession(userId)) : false,
+  );
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
 
   const [spawnCardId, setSpawnCardId] = useState("");
+  const [spawnCatalogIds, setSpawnCatalogIds] = useState<string[]>([]);
   const [spawnSide, setSpawnSide] = useState<PlayerSide>("p1");
   const [spawnZone, setSpawnZone] = useState<"board" | "hand">("board");
   const [spawnRow, setSpawnRow] = useState<"auto" | BoardRow>("auto");
@@ -217,6 +229,7 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
   const [reloadError, setReloadError] = useState<string | null>(null);
 
   const busyRef = useRef(false);
+  const stateVersionRef = useRef(0);
   const controlRef = useRef<PlayerSide>("p1");
   const logBoxRef = useRef<HTMLDivElement | null>(null);
   const isAdmin = user?.role === "admin";
@@ -224,14 +237,34 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
   busyRef.current = busy !== null;
   controlRef.current = controlSide;
 
-  const allCards = useMemo(
+  const loadedSpawnCatalogIds = useMemo(
     () =>
       Object.values(cards)
         .filter((card) => card.type !== "leader")
-        .sort((a, b) =>
-          a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
-        ),
+        .map((card) => card.id),
     [cards],
+  );
+  const spawnableCards = useMemo(() => {
+    const allowed = new Set(spawnCatalogIds);
+    return Object.values(cards)
+      .filter((card) => card.type !== "leader" && allowed.has(card.id))
+      .sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+      );
+  }, [cards, spawnCatalogIds]);
+  const loadedCatalogSet = useMemo(
+    () => new Set(loadedSpawnCatalogIds),
+    [loadedSpawnCatalogIds],
+  );
+  const spawnCatalogSet = useMemo(
+    () => new Set(spawnCatalogIds),
+    [spawnCatalogIds],
+  );
+  const spawnCatalogChanged = Boolean(
+    session &&
+      spawnCatalogIds.length > 0 &&
+      (loadedSpawnCatalogIds.some((cardId) => !spawnCatalogSet.has(cardId)) ||
+        spawnCatalogIds.some((cardId) => !loadedCatalogSet.has(cardId))),
   );
   const selectedSpawnCard = spawnCardId ? cards[spawnCardId] : undefined;
   const spawnBlocked =
@@ -252,28 +285,45 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
   }, [decks]);
 
   useEffect(() => {
-    if (allCards.length === 0) {
+    if (spawnableCards.length === 0) {
       setSpawnCardId("");
       return;
     }
     setSpawnCardId((current) =>
-      current && allCards.some((card) => card.id === current)
+      current && spawnableCards.some((card) => card.id === current)
         ? current
-        : (allCards[0]?.id ?? ""),
+        : (spawnableCards[0]?.id ?? ""),
     );
-  }, [allCards]);
+  }, [spawnableCards]);
 
   useEffect(() => {
-    const stored = readStoredSession();
+    if (
+      session &&
+      spawnCatalogIds.length === 0 &&
+      loadedSpawnCatalogIds.length > 0
+    ) {
+      setSpawnCatalogIds(loadedSpawnCatalogIds);
+    }
+  }, [session, spawnCatalogIds.length, loadedSpawnCatalogIds]);
+
+  useEffect(() => {
+    if (!userId) {
+      setRecovering(false);
+      return;
+    }
+    window.localStorage.removeItem(LEGACY_SESSION_STORAGE_KEY);
+    const stored = readStoredSession(userId);
     if (!stored) {
       setRecovering(false);
       return;
     }
+    setRecovering(true);
     let cancelled = false;
     void sandboxApi
       .state(stored.matchId)
       .then((next) => {
         if (cancelled) return;
+        stateVersionRef.current += 1;
         setSession(next);
         setMode(next.mode);
         setBotStrategy(next.botStrategy);
@@ -286,7 +336,7 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
       .catch((err) => {
         if (cancelled) return;
         if (isMissingSession(err) || isForeignSession(err)) {
-          clearStoredSession();
+          clearStoredSession(userId);
           setExpired(true);
           setError(
             isForeignSession(err)
@@ -303,7 +353,7 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [userId]);
 
   const matchId = session?.matchId ?? null;
   const phase = session?.observations.p1.phase ?? null;
@@ -312,9 +362,11 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
     if (!matchId || phase === "finished") return;
     const timer = window.setInterval(() => {
       if (busyRef.current || document.visibilityState === "hidden") return;
+      const version = stateVersionRef.current;
       void sandboxApi
         .state(matchId)
         .then((next) => {
+          if (stateVersionRef.current !== version) return;
           setSession(next);
           const side = controlRef.current;
           setSelection((current) =>
@@ -322,10 +374,12 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
           );
         })
         .catch((err) => {
+          if (stateVersionRef.current !== version) return;
           if (isMissingSession(err) || isForeignSession(err)) {
+            stateVersionRef.current += 1;
             setSession(null);
             setExpired(true);
-            clearStoredSession();
+            if (userId) clearStoredSession(userId);
             setError(
               isForeignSession(err)
                 ? "That sandbox belongs to another account. Start a new one below."
@@ -365,11 +419,13 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
     options: {
       followSide?: PlayerSide;
       keepSelection?: boolean;
+      refreshSpawnCatalog?: boolean;
     } = {},
   ): PlayerSide {
     const nextSide =
       options.followSide ??
       (next.mode === "vs_bot" ? "p1" : pickControlSide(next, controlSide));
+    stateVersionRef.current += 1;
     setSession(next);
     setControlSide(nextSide);
     setMode(next.mode);
@@ -380,21 +436,27 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
         ? findSelection(next.observations[nextSide], current)
         : null,
     );
-    writeStoredSession({
-      matchId: next.matchId,
-      mode: next.mode,
-      botStrategy: next.botStrategy,
-      p1DeckId,
-      p2DeckId,
-    });
+    if (options.refreshSpawnCatalog) {
+      setSpawnCatalogIds(loadedSpawnCatalogIds);
+    }
+    if (userId) {
+      writeStoredSession(userId, {
+        matchId: next.matchId,
+        mode: next.mode,
+        botStrategy: next.botStrategy,
+        p1DeckId,
+        p2DeckId,
+      });
+    }
     return nextSide;
   }
 
   function fail(err: unknown): void {
     if (isMissingSession(err) || isForeignSession(err)) {
+      stateVersionRef.current += 1;
       setSession(null);
       setExpired(true);
-      clearStoredSession();
+      if (userId) clearStoredSession(userId);
       setError(
         isForeignSession(err)
           ? "That sandbox belongs to another account. Start a new one below."
@@ -408,7 +470,11 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
   async function run(
     label: string,
     operation: () => Promise<SandboxStateResponse>,
-    options: { followSide?: PlayerSide; keepSelection?: boolean } = {},
+    options: {
+      followSide?: PlayerSide;
+      keepSelection?: boolean;
+      refreshSpawnCatalog?: boolean;
+    } = {},
   ): Promise<SandboxStateResponse | null> {
     setBusy(label);
     setError(null);
@@ -439,9 +505,10 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
     };
     const next = await run("create", () => sandboxApi.create(input), {
       followSide: "p1",
+      refreshSpawnCatalog: true,
     });
-    if (next) {
-      writeStoredSession({
+    if (next && userId) {
+      writeStoredSession(userId, {
         matchId: next.matchId,
         mode: next.mode,
         botStrategy: next.botStrategy,
@@ -460,15 +527,36 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
       botStrategy,
       ...(seed.trim() ? { seed: seed.trim() } : {}),
     };
-    await run("reset", () => sandboxApi.reset(session.matchId, input));
+    await run("reset", () => sandboxApi.reset(session.matchId, input), {
+      refreshSpawnCatalog: true,
+    });
   }
 
-  function leaveSandbox(): void {
-    clearStoredSession();
+  async function leaveSandbox(): Promise<void> {
+    const closingId = session?.matchId;
+    let disposeError: string | null = null;
+    if (closingId) {
+      setBusy("dispose");
+      try {
+        await sandboxApi.dispose(closingId);
+      } catch (err) {
+        if (!isMissingSession(err) && !isForeignSession(err)) {
+          disposeError = errorMessage(err);
+        }
+      } finally {
+        setBusy(null);
+      }
+    }
+    if (userId) clearStoredSession(userId);
+    stateVersionRef.current += 1;
     setSession(null);
     setSelection(null);
-    setError(null);
     setExpired(false);
+    setError(
+      disposeError
+        ? `The old sandbox could not be closed and will expire automatically: ${disposeError}`
+        : null,
+    );
   }
 
   async function submitAction(action: MatchActionInput): Promise<void> {
@@ -638,7 +726,7 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
       ...(spawnZone === "board" && spawnRow !== "auto" ? { row: spawnRow } : {}),
     };
     await run("spawn", () => sandboxApi.spawn(session.matchId, input), {
-      followSide: spawnSide,
+      followSide: session.mode === "vs_bot" ? "p1" : spawnSide,
     });
   }
 
@@ -771,9 +859,9 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
                   className="button button-outline button-small"
                   data-testid="sandbox-new"
                   disabled={busy !== null}
-                  onClick={leaveSandbox}
+                  onClick={() => void leaveSandbox()}
                 >
-                  New sandbox
+                  {busy === "dispose" ? "Closing…" : "New sandbox"}
                 </button>
               </div>
             </header>
@@ -895,8 +983,14 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
                     <h3 id="sandbox-spawn-heading">
                       <Boxes size={14} /> Spawn a card
                     </h3>
-                    <span>{allCards.length} spawnable</span>
+                    <span>{spawnableCards.length} spawnable</span>
                   </div>
+                  {spawnCatalogChanged ? (
+                    <p className="sandbox-muted" data-testid="sandbox-spawn-stale">
+                      Pack content changed. Reset the match to spawn the newly
+                      loaded cards.
+                    </p>
+                  ) : null}
                   <div className="sandbox-spawn-grid">
                     <label className="field">
                       <span>Card</span>
@@ -905,7 +999,7 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
                         value={spawnCardId}
                         onChange={(event) => setSpawnCardId(event.target.value)}
                       >
-                        {allCards.map((card) => (
+                        {spawnableCards.map((card) => (
                           <option key={card.id} value={card.id}>
                             {card.name} · {card.type} · {card.rarity}
                           </option>

@@ -23,6 +23,21 @@ import type { DeckService } from "./deck-service.js";
 import { OrchestratorError } from "./match-orchestrator.js";
 import type { PackService } from "./pack-service.js";
 
+const DEFAULT_MAX_SESSIONS = 32;
+const DEFAULT_SESSION_TTL_MS = 30 * 60_000;
+const DEFAULT_SWEEP_INTERVAL_MS = 60_000;
+
+export interface SandboxLifecycleOptions {
+  /** Maximum number of in-memory sandbox sessions. */
+  maxSessions?: number;
+  /** Idle time after which an untouched session is disposed. */
+  ttlMs?: number;
+  /** How often abandoned sessions are swept by the background timer. */
+  sweepIntervalMs?: number;
+  /** Injectable clock for deterministic lifecycle tests. */
+  now?: () => number;
+}
+
 interface SandboxEntry {
   matchId: string;
   ownerUserId: string;
@@ -31,15 +46,34 @@ interface SandboxEntry {
   p1DeckId: string;
   p2DeckId: string;
   session: MatchSession;
+  lastUsedAt: number;
+  inUse: number;
 }
 
 export class SandboxService {
   private readonly sessions = new Map<string, SandboxEntry>();
+  private readonly maxSessions: number;
+  private readonly ttlMs: number;
+  private readonly now: () => number;
+  private readonly sweeper: ReturnType<typeof setInterval>;
 
   constructor(
     private readonly packService: PackService,
     private readonly deckService: DeckService,
-  ) {}
+    options: SandboxLifecycleOptions = {},
+  ) {
+    this.maxSessions = Math.max(
+      1,
+      Math.floor(options.maxSessions ?? DEFAULT_MAX_SESSIONS),
+    );
+    this.ttlMs = Math.max(1, Math.floor(options.ttlMs ?? DEFAULT_SESSION_TTL_MS));
+    this.now = options.now ?? Date.now;
+    this.sweeper = setInterval(
+      () => this.pruneAbandoned(),
+      Math.max(10, options.sweepIntervalMs ?? DEFAULT_SWEEP_INTERVAL_MS),
+    );
+    this.sweeper.unref?.();
+  }
 
   async create(
     ownerUserId: string,
@@ -56,6 +90,7 @@ export class SandboxService {
     const p1DeckId = input.p1DeckId ?? this.pickDefaultDeckId(0);
     const p2DeckId = input.p2DeckId ?? this.pickDefaultDeckId(1);
 
+    this.ensureCapacity();
     const session = await this.buildSession(
       matchId,
       ownerUserId,
@@ -73,7 +108,16 @@ export class SandboxService {
       p1DeckId,
       p2DeckId,
       session,
+      lastUsedAt: this.now(),
+      inUse: 0,
     };
+
+    try {
+      this.ensureCapacity();
+    } catch (err) {
+      disposeMatch(session);
+      throw err;
+    }
     this.sessions.set(matchId, entry);
 
     if (input.mode === "vs_bot") {
@@ -84,8 +128,9 @@ export class SandboxService {
   }
 
   getState(matchId: string, ownerUserId: string): SandboxStateResponse {
-    const entry = this.requireOwned(matchId, ownerUserId);
-    return this.buildStateResponse(entry);
+    return this.withOwned(matchId, ownerUserId, (entry) =>
+      this.buildStateResponse(entry),
+    );
   }
 
   submitAction(
@@ -94,29 +139,30 @@ export class SandboxService {
     side: PlayerSide,
     action: MatchActionInput,
   ): SandboxStateResponse {
-    const entry = this.requireOwned(matchId, ownerUserId);
-    if (entry.mode === "vs_bot" && side === "p2") {
-      throw new OrchestratorError(
-        400,
-        "BOT_CONTROLLED_SIDE",
-        "In vs_bot sandbox mode, p2 is controlled by the bot",
-      );
-    }
-
-    try {
-      applyAction(entry.session, side, action);
-    } catch (err) {
-      if (err instanceof EngineError) {
-        throw new OrchestratorError(400, err.code, err.message);
+    return this.withOwned(matchId, ownerUserId, (entry) => {
+      if (entry.mode === "vs_bot" && side === "p2") {
+        throw new OrchestratorError(
+          400,
+          "BOT_CONTROLLED_SIDE",
+          "In vs_bot sandbox mode, p2 is controlled by the bot",
+        );
       }
-      throw err;
-    }
 
-    if (entry.mode === "vs_bot" && entry.session.phase !== "finished") {
-      this.runBotIfNeeded(entry);
-    }
+      try {
+        applyAction(entry.session, side, action);
+      } catch (err) {
+        if (err instanceof EngineError) {
+          throw new OrchestratorError(400, err.code, err.message);
+        }
+        throw err;
+      }
 
-    return this.buildStateResponse(entry);
+      if (entry.mode === "vs_bot" && entry.session.phase !== "finished") {
+        this.runBotIfNeeded(entry);
+      }
+
+      return this.buildStateResponse(entry);
+    });
   }
 
   spawn(
@@ -129,41 +175,47 @@ export class SandboxService {
       row?: BoardRow;
     },
   ): SandboxStateResponse {
-    const entry = this.requireOwned(matchId, ownerUserId);
-    const cardDef = this.packService.getRegistry().cards.get(input.cardId);
-    if (!cardDef) {
-      throw new OrchestratorError(
-        404,
-        "UNKNOWN_CARD",
-        `Unknown card: ${input.cardId}`,
-      );
-    }
-
-    let resolvedRow = input.row;
-    if (input.zone === "board" && !resolvedRow) {
-      if ("row" in cardDef && (cardDef.row === "melee" || cardDef.row === "ranged")) {
-        resolvedRow = cardDef.row;
-      } else {
-        resolvedRow = "melee";
+    return this.withOwned(matchId, ownerUserId, (entry) => {
+      // Use the registry the match was created/reset with. A process-wide pack
+      // reload must not make new cards spawnable into an older session.
+      const cardDef = entry.session.registry.cards.get(input.cardId);
+      if (!cardDef) {
+        throw new OrchestratorError(
+          404,
+          "UNKNOWN_CARD",
+          `Unknown card: ${input.cardId}`,
+        );
       }
-    }
 
-    try {
-      spawnCard(entry.session, {
-        side: input.side,
-        cardId: input.cardId,
-        zone: input.zone,
-        row: resolvedRow,
-        triggerOnPlay: true,
-      });
-    } catch (err) {
-      if (err instanceof EngineError) {
-        throw new OrchestratorError(400, err.code, err.message);
+      let resolvedRow = input.row;
+      if (input.zone === "board" && !resolvedRow) {
+        if (
+          "row" in cardDef &&
+          (cardDef.row === "melee" || cardDef.row === "ranged")
+        ) {
+          resolvedRow = cardDef.row;
+        } else {
+          resolvedRow = "melee";
+        }
       }
-      throw err;
-    }
 
-    return this.buildStateResponse(entry);
+      try {
+        spawnCard(entry.session, {
+          side: input.side,
+          cardId: input.cardId,
+          zone: input.zone,
+          row: resolvedRow,
+          triggerOnPlay: true,
+        });
+      } catch (err) {
+        if (err instanceof EngineError) {
+          throw new OrchestratorError(400, err.code, err.message);
+        }
+        throw err;
+      }
+
+      return this.buildStateResponse(entry);
+    });
   }
 
   async reset(
@@ -178,35 +230,88 @@ export class SandboxService {
     },
   ): Promise<SandboxStateResponse> {
     const entry = this.requireOwned(matchId, ownerUserId);
-    const p1DeckId = input.p1DeckId ?? entry.p1DeckId;
-    const p2DeckId = input.p2DeckId ?? entry.p2DeckId;
+    entry.inUse += 1;
+    entry.lastUsedAt = this.now();
+    try {
+      const p1DeckId = input.p1DeckId ?? entry.p1DeckId;
+      const p2DeckId = input.p2DeckId ?? entry.p2DeckId;
+      // Build the replacement first so a missing deck or Lua failure leaves
+      // the working table intact. Disposal happens only after success.
+      const nextSession = await this.buildSession(
+        matchId,
+        ownerUserId,
+        p1DeckId,
+        p2DeckId,
+        input.seed,
+        input.skipMulligan,
+      );
 
-    disposeMatch(entry.session);
-    entry.p1DeckId = p1DeckId;
-    entry.p2DeckId = p2DeckId;
-    entry.botStrategy = input.botStrategy ?? entry.botStrategy;
-    entry.session = await this.buildSession(
-      matchId,
-      ownerUserId,
-      p1DeckId,
-      p2DeckId,
-      input.seed,
-      input.skipMulligan,
-    );
+      if (this.sessions.get(matchId) !== entry) {
+        disposeMatch(nextSession);
+        throw new OrchestratorError(
+          409,
+          "SANDBOX_DISPOSED",
+          "This sandbox was disposed while it was resetting",
+        );
+      }
 
-    if (entry.mode === "vs_bot") {
-      this.runBotIfNeeded(entry);
+      const previousSession = entry.session;
+      entry.p1DeckId = p1DeckId;
+      entry.p2DeckId = p2DeckId;
+      entry.botStrategy = input.botStrategy ?? entry.botStrategy;
+      entry.session = nextSession;
+      disposeMatch(previousSession);
+
+      if (entry.mode === "vs_bot") {
+        this.runBotIfNeeded(entry);
+      }
+
+      return this.buildStateResponse(entry);
+    } finally {
+      entry.inUse -= 1;
     }
-
-    return this.buildStateResponse(entry);
   }
 
   getLogs(matchId: string, ownerUserId: string): SandboxLogEntry[] {
+    return this.withOwned(matchId, ownerUserId, (entry) =>
+      getLogs(entry.session),
+    );
+  }
+
+  /**
+   * Explicit owner-only cleanup used by the "New sandbox" action. Refuses to
+   * pull a session out from under an in-flight reset.
+   */
+  dispose(matchId: string, ownerUserId: string): void {
     const entry = this.requireOwned(matchId, ownerUserId);
-    return getLogs(entry.session);
+    if (entry.inUse > 0) {
+      throw new OrchestratorError(
+        409,
+        "SANDBOX_BUSY",
+        "This sandbox is busy; try again in a moment",
+      );
+    }
+    this.removeEntry(entry);
+  }
+
+  /**
+   * Dispose sessions untouched for longer than the TTL. Returns the number
+   * removed so tests and operators can observe cleanup. Sessions with an
+   * in-flight operation (reset/action) are never pruned.
+   */
+  pruneAbandoned(now = this.now()): number {
+    let removed = 0;
+    for (const entry of this.sessions.values()) {
+      if (entry.inUse > 0) continue;
+      if (now - entry.lastUsedAt < this.ttlMs) continue;
+      this.removeEntry(entry);
+      removed += 1;
+    }
+    return removed;
   }
 
   disposeAll(): void {
+    clearInterval(this.sweeper);
     for (const entry of this.sessions.values()) {
       disposeMatch(entry.session);
     }
@@ -283,6 +388,52 @@ export class SandboxService {
       },
       logs: getLogs(entry.session),
     };
+  }
+
+  private withOwned<T>(
+    matchId: string,
+    ownerUserId: string,
+    fn: (entry: SandboxEntry) => T,
+  ): T {
+    const entry = this.requireOwned(matchId, ownerUserId);
+    entry.inUse += 1;
+    entry.lastUsedAt = this.now();
+    try {
+      return fn(entry);
+    } finally {
+      entry.inUse -= 1;
+    }
+  }
+
+  private ensureCapacity(): void {
+    this.pruneAbandoned();
+    while (this.sessions.size >= this.maxSessions) {
+      const victim = this.oldestIdleEntry();
+      if (!victim) {
+        throw new OrchestratorError(
+          429,
+          "SANDBOX_CAPACITY",
+          "All sandbox slots are busy; close a sandbox or try again shortly",
+        );
+      }
+      this.removeEntry(victim);
+    }
+  }
+
+  private oldestIdleEntry(): SandboxEntry | null {
+    let oldest: SandboxEntry | null = null;
+    for (const entry of this.sessions.values()) {
+      if (entry.inUse > 0) continue;
+      if (!oldest || entry.lastUsedAt < oldest.lastUsedAt) {
+        oldest = entry;
+      }
+    }
+    return oldest;
+  }
+
+  private removeEntry(entry: SandboxEntry): void {
+    this.sessions.delete(entry.matchId);
+    disposeMatch(entry.session);
   }
 
   private requireOwned(matchId: string, ownerUserId: string): SandboxEntry {

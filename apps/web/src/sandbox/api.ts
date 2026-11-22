@@ -64,6 +64,11 @@ export const sandboxApi = {
     request<SandboxLogsResponse>(
       `/api/v1/sandbox/matches/${encodeURIComponent(matchId)}/logs`,
     ),
+  dispose: (matchId: string) =>
+    request<{ ok: true; id: string }>(
+      `/api/v1/sandbox/matches/${encodeURIComponent(matchId)}`,
+      { method: "DELETE" },
+    ),
   /**
    * Global pack hot reload is deliberately an administrator action: it swaps
    * the registry used by every live table and bot on the server.

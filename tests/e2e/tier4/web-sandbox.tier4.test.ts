@@ -23,6 +23,7 @@ const PLAYER = {
   password: "sandbox-curator-password-1",
 };
 
+const SESSION_KEY_PREFIX = "opendeck.sandbox.session.v2.";
 const PROBE_CARD_ID = "sandbox-probe-pack:sandbox-probe";
 const BROKEN_CARD_ID = "hot-reload-broken:broken-card";
 
@@ -193,6 +194,12 @@ end
       await registerThroughUi(page, invite);
 
       const playerClient = await server.loginAs(PLAYER.username, PLAYER.password);
+      const meRes = await playerClient.get<{ user: { id: string } }>(
+        "/api/v1/auth/me",
+      );
+      expect(meRes.status, meRes.text).toBe(200);
+      const playerId = meRes.json!.user.id;
+      const playerStorageKey = `${SESSION_KEY_PREFIX}${playerId}`;
       const decksRes = await playerClient.get<{
         cards: CardDefinition[];
         presetDecks: DeckDefinition[];
@@ -217,11 +224,16 @@ end
 
       const stored = await page.evaluate<{ matchId: string } | null>(
         `(() => {
-          const raw = localStorage.getItem("opendeck.sandbox.session.v1");
+          const raw = localStorage.getItem(${JSON.stringify(playerStorageKey)});
           return raw ? JSON.parse(raw) : null;
         })()`,
       );
       expect(stored?.matchId).toMatch(/^sandbox_/);
+      expect(
+        await page.evaluate<string | null>(
+          `localStorage.getItem("opendeck.sandbox.session.v1")`,
+        ),
+      ).toBeNull();
 
       // Spawn a real Lua card and read its ctx:log output.
       await setSelect(page, "sandbox-spawn-card", PROBE_CARD_ID);
@@ -333,9 +345,17 @@ end
         ),
       ).toContain("sandbox probe online");
 
-      // The built-in bot option disables the P2 seat while keeping P1 live.
+      // New sandbox explicitly disposes the owner's server session.
+      await waitIdle(page);
       await page.clickSelector('[data-testid="sandbox-new"]');
-      await page.waitForSelector('[data-testid="sandbox-start"]');
+      await page.waitForSelector('[data-testid="sandbox-start"]', 20_000);
+      const disposed = await sandboxState(playerClient, stored!.matchId);
+      expect(disposed.status, disposed.text).toBe(404);
+      expect(
+        (disposed.json as unknown as { code?: string } | undefined)?.code,
+      ).toBe("SANDBOX_NOT_FOUND");
+
+      // The built-in bot option disables the P2 seat while keeping P1 live.
       await page.clickSelector('[data-testid="sandbox-mode-vs-bot"]');
       await page.waitForSelector('[data-testid="sandbox-p1-deck"]:not([disabled])');
       await setSelect(page, "sandbox-bot-strategy", "strategic");
@@ -352,16 +372,96 @@ end
         botStrategy: string;
       } | null>(
         `(() => {
-          const raw = localStorage.getItem("opendeck.sandbox.session.v1");
+          const raw = localStorage.getItem(${JSON.stringify(SESSION_KEY_PREFIX)} + ${JSON.stringify(playerId)});
           return raw ? JSON.parse(raw) : null;
         })()`,
       );
       expect(botStored?.matchId).toMatch(/^sandbox_/);
       expect(botStored?.botStrategy).toBe("strategic");
+      const botBefore = await sandboxState(playerClient, botStored!.matchId);
+      expect(botBefore.status, botBefore.text).toBe(200);
+
+      // Spawning into the bot's side must not steal the human's seat.
+      await setSelect(page, "sandbox-spawn-card", PROBE_CARD_ID);
+      await setSelect(page, "sandbox-spawn-side", "p2");
+      await setSelect(page, "sandbox-spawn-zone", "hand");
+      await page.clickSelector('[data-testid="sandbox-spawn-submit"]');
+      await sleep(300);
+      await waitIdle(page);
+      expect(
+        await page.evaluate<boolean>(
+          `document.querySelector('[data-testid="sandbox-control-p1"]').getAttribute("aria-pressed") === "true"`,
+        ),
+      ).toBe(true);
+      const afterBotSpawn = await sandboxState(playerClient, botStored!.matchId);
+      expect(afterBotSpawn.status, afterBotSpawn.text).toBe(200);
+      expect(
+        afterBotSpawn.json!.observations.p1.p2.handCount,
+      ).toBe(botBefore.json!.observations.p1.p2.handCount + 1);
+
+      // Passing to the existing bot really gives it a turn: it acts and play
+      // returns to P1 with at least one new P2 event.
+      const eventsBeforeBot = Math.max(
+        0,
+        ...(afterBotSpawn.json!.observations.spectator.recentEvents ?? []).map(
+          (event) => event.seq,
+        ),
+      );
+      await page.waitForSelector(
+        '[data-testid="sandbox-pass"]:not([disabled])',
+        20_000,
+      );
+      await page.clickSelector('[data-testid="sandbox-pass"]');
+      await sleep(200);
+      await waitIdle(page);
+      let afterBotTurn = await sandboxState(playerClient, botStored!.matchId);
+      expect(afterBotTurn.status, afterBotTurn.text).toBe(200);
+      let botEvents = (
+        afterBotTurn.json!.observations.spectator.recentEvents ?? []
+      ).filter(
+        (event) => event.seq > eventsBeforeBot && event.actorSide === "p2",
+      );
+      // The action response already ran the bot loop, but retry briefly so a
+      // late state read cannot turn this into a vacuous assertion.
+      for (let attempt = 0; attempt < 50 && botEvents.length === 0; attempt += 1) {
+        await sleep(100);
+        afterBotTurn = await sandboxState(playerClient, botStored!.matchId);
+        expect(afterBotTurn.status, afterBotTurn.text).toBe(200);
+        botEvents = (
+          afterBotTurn.json!.observations.spectator.recentEvents ?? []
+        ).filter(
+          (event) => event.seq > eventsBeforeBot && event.actorSide === "p2",
+        );
+      }
+      await waitFor(
+        page,
+        `document.querySelector('[data-testid="sandbox-control-p1"]').getAttribute("aria-pressed") === "true"`,
+        25_000,
+      );
+      expect(botEvents.length).toBeGreaterThan(0);
+      expect(
+        botEvents.some((event) =>
+          [
+            "card_played",
+            "player_passed",
+            "order_activated",
+            "leader_activated",
+          ].includes(event.type),
+        ),
+      ).toBe(true);
+      expect(afterBotTurn.json!.observations.p1.activeSide).toBe("p1");
+      if (afterBotTurn.json!.observations.p1.phase === "mulligan") {
+        // A round can end during the bot turn. The next round's mulligan is
+        // still human-controlled for P1.
+        expect(afterBotTurn.json!.observations.p1.p1.mulliganFinished).toBe(false);
+      } else {
+        expect(afterBotTurn.json!.observations.p1.phase).toBe("playing");
+      }
 
       // Both seats can also finish a real mulligan, one after the other.
+      await waitIdle(page);
       await page.clickSelector('[data-testid="sandbox-new"]');
-      await page.waitForSelector('[data-testid="sandbox-start"]');
+      await page.waitForSelector('[data-testid="sandbox-start"]', 20_000);
       await page.clickSelector('[data-testid="sandbox-mode-control-both"]');
       await page.clickSelector('[data-testid="sandbox-skip-mulligan"]');
       await page.clickSelector('[data-testid="sandbox-start"]');
@@ -388,9 +488,10 @@ end
       const restartedUrl = server.baseUrl;
       await page.goto(restartedUrl, { waitUntilSelector: '[data-testid="lobby"]' });
       await page.evaluate(
-        `localStorage.setItem("opendeck.sandbox.session.v1", JSON.stringify({
-          matchId: ${JSON.stringify(stored!.matchId)},
+        `localStorage.setItem(${JSON.stringify(playerStorageKey)}, JSON.stringify({
+          matchId: ${JSON.stringify(botStored!.matchId)},
           mode: "control_both",
+          botStrategy: "heuristic",
           p1DeckId: "starter-chaos:deck-historical",
           p2DeckId: "starter-chaos:deck-meme-wizards"
         }))`,
@@ -407,16 +508,31 @@ end
       // console. Remove it and reload clean again.
       await page.clickSelector('[aria-label="Sign out"]');
       await page.waitForSelector("#auth-username", 20_000);
-      await page.evaluate(
-        `localStorage.removeItem("opendeck.sandbox.session.v1")`,
-      );
       await loginThroughUi(
         page,
         server.adminCredentials.username,
         server.adminCredentials.password,
       );
+      const restartedAdmin = await server.loginAdmin();
+      const adminMe = await restartedAdmin.get<{ user: { id: string } }>(
+        "/api/v1/auth/me",
+      );
+      expect(adminMe.status, adminMe.text).toBe(200);
+      const adminStorageKey = `${SESSION_KEY_PREFIX}${adminMe.json!.user.id}`;
+      expect(
+        await page.evaluate<string | null>(
+          `localStorage.getItem(${JSON.stringify(playerStorageKey)})`,
+        ),
+      ).not.toBeNull();
+      expect(
+        await page.evaluate<string | null>(
+          `localStorage.getItem(${JSON.stringify(adminStorageKey)})`,
+        ),
+      ).toBeNull();
       await openSandboxTab(page);
       await page.waitForSelector('[data-testid="sandbox-reload-packs"]');
+      expect(await count(page, '[data-testid="sandbox-expired"]')).toBe(0);
+      expect(await count(page, '[data-testid="sandbox-error"]')).toBe(0);
       await startSandbox(page);
 
       fixturePacks.addPack({
@@ -458,6 +574,14 @@ end
         `document.querySelector('[data-testid="sandbox-reload-result"]')?.textContent?.includes("23 cards") === true`,
         20_000,
       );
+      // New packs are visible to the client, but the live session keeps its
+      // old spawn catalog until Reset match.
+      await page.waitForSelector('[data-testid="sandbox-spawn-stale"]', 20_000);
+      expect(
+        await page.evaluate<boolean>(
+          `Array.from(document.querySelector('[data-testid="sandbox-spawn-card"]').options).some((option) => option.value === "${BROKEN_CARD_ID}")`,
+        ),
+      ).toBe(false);
       await page.waitForSelector('[data-testid="sandbox-reset"]:not([disabled])');
       await page.clickSelector('[data-testid="sandbox-reset"]');
       await sleep(400);
@@ -467,6 +591,7 @@ end
         `document.querySelector('[data-testid="sandbox-spawn-card"]') && Array.from(document.querySelector('[data-testid="sandbox-spawn-card"]').options).some((option) => option.value === "${BROKEN_CARD_ID}")`,
         20_000,
       );
+      expect(await count(page, '[data-testid="sandbox-spawn-stale"]')).toBe(0);
       await setSelect(page, "sandbox-spawn-card", BROKEN_CARD_ID);
       await setSelect(page, "sandbox-spawn-zone", "board");
       await page.clickSelector('[data-testid="sandbox-spawn-submit"]');
@@ -488,6 +613,12 @@ end
         `document.querySelector('[data-testid="sandbox-reload-result"]')?.textContent?.includes("22 cards") === true`,
         20_000,
       );
+      await page.waitForSelector('[data-testid="sandbox-spawn-stale"]', 20_000);
+      expect(
+        await page.evaluate<boolean>(
+          `Array.from(document.querySelector('[data-testid="sandbox-spawn-card"]').options).some((option) => option.value === "${BROKEN_CARD_ID}")`,
+        ),
+      ).toBe(false);
       await page.clickSelector('[data-testid="sandbox-reset"]');
       await sleep(400);
       await waitIdle(page);
@@ -496,6 +627,7 @@ end
         `!Array.from(document.querySelector('[data-testid="sandbox-spawn-card"]').options).some((option) => option.value === "${BROKEN_CARD_ID}")`,
         20_000,
       );
+      expect(await count(page, '[data-testid="sandbox-spawn-stale"]')).toBe(0);
 
       // The probe card remains available after the clean reload.
       expect(

@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { createTestApp, loginAsAdmin } from "./helpers.js";
+import {
+  createInviteAndRegisterUser,
+  createTestApp,
+  loginAsAdmin,
+} from "./helpers.js";
 
 const appsToClose: FastifyInstance[] = [];
 
@@ -115,6 +119,78 @@ describe("Features #28 & #29: Solo Sandbox API & OpenAPI 3.1 Docs", () => {
       payload: { side: "p1", action: { type: "pass" } },
     });
     expect(p1Pass.statusCode).toBe(200);
+  });
+
+  it("disposes a sandbox only for its owner and leaves other sessions alive", async () => {
+    const app = await createTestApp();
+    appsToClose.push(app);
+    const adminCookie = await loginAsAdmin(app);
+    const other = await createInviteAndRegisterUser(app, adminCookie, {
+      username: "sandbox_other",
+      displayName: "Other Sandbox Player",
+    });
+
+    const adminCreate = await app.inject({
+      method: "POST",
+      url: "/api/v1/sandbox/matches",
+      headers: { cookie: adminCookie },
+      payload: { mode: "control_both", skipMulligan: true },
+    });
+    expect(adminCreate.statusCode).toBe(201);
+    const adminMatchId = adminCreate.json().matchId;
+
+    const otherCreate = await app.inject({
+      method: "POST",
+      url: "/api/v1/sandbox/matches",
+      headers: { cookie: other.cookie },
+      payload: { mode: "control_both", skipMulligan: true },
+    });
+    expect(otherCreate.statusCode).toBe(201);
+    const otherMatchId = otherCreate.json().matchId;
+
+    const foreignDelete = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/sandbox/matches/${adminMatchId}`,
+      headers: { cookie: other.cookie },
+    });
+    expect(foreignDelete.statusCode).toBe(403);
+    expect(foreignDelete.json().code).toBe("FORBIDDEN");
+
+    const adminStillThere = await app.inject({
+      method: "GET",
+      url: `/api/v1/sandbox/matches/${adminMatchId}`,
+      headers: { cookie: adminCookie },
+    });
+    expect(adminStillThere.statusCode).toBe(200);
+
+    const ownerDelete = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/sandbox/matches/${adminMatchId}`,
+      headers: { cookie: adminCookie },
+    });
+    expect(ownerDelete.statusCode).toBe(200);
+    expect(ownerDelete.json()).toEqual({ ok: true, id: adminMatchId });
+
+    const disposed = await app.inject({
+      method: "GET",
+      url: `/api/v1/sandbox/matches/${adminMatchId}`,
+      headers: { cookie: adminCookie },
+    });
+    expect(disposed.statusCode).toBe(404);
+    expect(disposed.json().code).toBe("SANDBOX_NOT_FOUND");
+
+    const otherStillThere = await app.inject({
+      method: "GET",
+      url: `/api/v1/sandbox/matches/${otherMatchId}`,
+      headers: { cookie: other.cookie },
+    });
+    expect(otherStillThere.statusCode).toBe(200);
+
+    const unauthenticated = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/sandbox/matches/${otherMatchId}`,
+    });
+    expect(unauthenticated.statusCode).toBe(401);
   });
 
   it("serves OpenAPI 3.1 JSON at /api/docs and /api/docs/json with X-Robots-Tag", async () => {

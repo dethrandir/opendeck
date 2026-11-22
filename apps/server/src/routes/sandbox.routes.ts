@@ -216,6 +216,36 @@ export function registerSandboxRoutes(
     },
   );
 
+  app.delete<{ Params: { id: string } }>(
+    "/api/v1/sandbox/matches/:id",
+    {
+      preHandler: authOnly,
+      schema: {
+        tags: ["Sandbox"],
+        summary: "Dispose a solo sandbox session owned by the caller",
+        security: [{ cookieAuth: [] }, { bearerAuth: [] }],
+        params: {
+          type: "object",
+          properties: { id: { type: "string" } },
+          required: ["id"],
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        sandboxService.dispose(request.params.id, request.authUser!.id);
+        return reply.code(200).send({ ok: true, id: request.params.id });
+      } catch (err) {
+        if (err instanceof OrchestratorError) {
+          return reply
+            .code(err.status)
+            .send({ code: err.code, message: err.message });
+        }
+        throw err;
+      }
+    },
+  );
+
   app.get<{ Params: { id: string } }>(
     "/api/v1/sandbox/matches/:id/logs",
     {
