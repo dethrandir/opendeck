@@ -223,41 +223,48 @@ describe("Tier 3 — Pairwise Cross-Feature Combinations (Features #1–#17)", (
     expect(carriedGiga.effectivePower).toBe(7);
   });
 
-  it("T3-06 (#12 Layered Power × #13 Shield/Armor/Locked): shield blocks first hit, armor absorbs next, lock drops napoleon aura killing 1-power unit", async () => {
+  it("T3-06 (#12 Layered Power × #13 Armor/Locked): leader armor absorbs the first hit, stacked damage leaves 1 power, and locking napoleon drops the aura to destroy the guard", async () => {
     const match = await createPresetMatch({ seed: "t3-06-shield-armor-lock", firstPlayer: "p1", skipMulligan: true });
     const napoleon = spawnCard(match, { side: "p1", cardId: "starter-chaos:napoleon", zone: "board", row: "melee" });
-    const guard = spawnCard(match, { side: "p1", cardId: "starter-chaos:red-guard", zone: "board", row: "melee" }); // 5 pow, 1 arm, +1 aura
-    const knight = spawnCard(match, { side: "p1", cardId: "starter-chaos:shield-knight", zone: "hand" });
+    const guard = spawnCard(match, { side: "p1", cardId: "starter-chaos:red-guard", zone: "board", row: "melee" }); // 6 pow, 1 arm, +1 aura
 
-    applyAction(match, "p1", { type: "play_card", cardInstanceId: knight.instanceId, row: "melee", target: { kind: "unit", instanceId: guard.instanceId } });
+    // Iron Marshal: +3 power, +2 armor -> guard 6 + 3 boost, armor 3, aura 1
+    applyAction(match, "p1", {
+      type: "use_leader",
+      target: { kind: "unit", instanceId: guard.instanceId },
+    });
+    const filler = spawnCard(match, { side: "p1", cardId: "starter-chaos:keyboard-warrior", zone: "hand" });
+    applyAction(match, "p1", {
+      type: "play_card",
+      cardInstanceId: filler.instanceId,
+      row: "ranged",
+    });
     applyAction(match, "p1", { type: "end_turn" });
-    // guard now: 5 base + 2 boost + 1 armor + 1 aura + shield
 
-    // Hit 1: archmage-troll (3 dmg) blocked by shield
-    applyAction(match, "p2", { type: "use_leader", target: { kind: "unit", instanceId: guard.instanceId } });
-    const p2Filler = spawnCard(match, { side: "p2", cardId: "starter-chaos:red-guard", zone: "hand" });
-    applyAction(match, "p2", { type: "play_card", cardInstanceId: p2Filler.instanceId, row: "melee" });
-    applyAction(match, "p2", { type: "end_turn" });
-    applyAction(match, "p1", { type: "pass" });
-    let obsGuard = getObservation(match, "p1").p1.rows.melee.find((c) => c.instanceId === guard.instanceId)!;
-    expect(obsGuard.statuses.shield).toBe(false);
-    expect(obsGuard.armor).toBe(1);
-    expect(obsGuard.damage).toBe(0);
-
-    // Hit 2..5: 4x trench-sniper (8 dmg total vs 1 armor = 7 HP dmg -> 5+2-7+1 = 1 effectivePower!)
+    // Four cancel-cultures: 3 damage each. Armor absorbs the first 3; damage reaches 9.
     for (let i = 0; i < 4; i += 1) {
-      const sn = spawnCard(match, { side: "p2", cardId: "starter-chaos:trench-sniper", zone: "hand" });
-      applyAction(match, "p2", { type: "play_card", cardInstanceId: sn.instanceId, row: "ranged", target: { kind: "unit", instanceId: guard.instanceId } });
+      if (i === 1) applyAction(match, "p1", { type: "pass" });
+      const cc = spawnCard(match, { side: "p2", cardId: "starter-chaos:cancel-culture", zone: "hand" });
+      applyAction(match, "p2", {
+        type: "play_card",
+        cardInstanceId: cc.instanceId,
+        target: { kind: "unit", instanceId: guard.instanceId },
+      });
       applyAction(match, "p2", { type: "end_turn" });
     }
-    obsGuard = getObservation(match, "p1").p1.rows.melee.find((c) => c.instanceId === guard.instanceId)!;
+
+    let obsGuard = getObservation(match, "p1").p1.rows.melee.find((c) => c.instanceId === guard.instanceId)!;
     expect(obsGuard.armor).toBe(0);
-    expect(obsGuard.damage).toBe(7);
+    expect(obsGuard.damage).toBe(9);
     expect(obsGuard.effectivePower).toBe(1);
 
-    // Lock napoleon -> aura drops 1->0 -> guard dies!
+    // Lock napoleon -> aura drops 1 -> 0 -> guard dies!
     const cancel = spawnCard(match, { side: "p2", cardId: "starter-chaos:cancel-culture", zone: "hand" });
-    const res = applyAction(match, "p2", { type: "play_card", cardInstanceId: cancel.instanceId, target: { kind: "unit", instanceId: napoleon.instanceId } });
+    const res = applyAction(match, "p2", {
+      type: "play_card",
+      cardInstanceId: cancel.instanceId,
+      target: { kind: "unit", instanceId: napoleon.instanceId },
+    });
     expect(res.events.some((e) => e.type === "card_destroyed" && e.payload.instanceId === guard.instanceId)).toBe(true);
   });
 
@@ -267,7 +274,7 @@ describe("Tier 3 — Pairwise Cross-Feature Combinations (Features #1–#17)", (
     applyAction(match, "p1", { type: "play_card", cardInstanceId: harry.instanceId, row: "ranged" });
     applyAction(match, "p1", { type: "end_turn" });
 
-    const sniper = spawnCard(match, { side: "p2", cardId: "starter-chaos:trench-sniper", zone: "hand" });
+    const sniper = spawnCard(match, { side: "p2", cardId: "starter-chaos:vampire-lord", zone: "hand" });
     const meteor = spawnCard(match, { side: "p2", cardId: "starter-chaos:meteor-strike", zone: "hand" });
     const meteor2 = spawnCard(match, { side: "p2", cardId: "starter-chaos:meteor-strike", zone: "hand" });
 
@@ -275,7 +282,7 @@ describe("Tier 3 — Pairwise Cross-Feature Combinations (Features #1–#17)", (
     expect(actions.some((a) => a.type === "use_leader")).toBe(false);
     const sniperAct = actions.find((a) => a.type === "play_card" && a.cardInstanceId === sniper.instanceId)!;
     if (sniperAct.type === "play_card") {
-      expect(sniperAct.validTargets).toEqual([]);
+      expect(sniperAct.validTargets ?? []).toEqual([]);
     }
 
     const meteorAct = actions.find((a) => a.type === "play_card" && a.cardInstanceId === meteor.instanceId)!;

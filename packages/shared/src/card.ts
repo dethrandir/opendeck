@@ -40,7 +40,6 @@ const CardCommonShape = {
   frame: z.string().min(1).optional(),
   tags: z.array(z.string().min(1)).default([]),
   keywords: z.array(KeywordSchema).default([]),
-  ability: CardAbilitySchema,
   assets: CardAssetsSchema,
   script: z.string().min(1).optional(),
 };
@@ -52,6 +51,12 @@ export const UnitCardDefinitionSchema = z.object({
   armor: z.number().int().min(0).default(0),
   provision: z.number().int().min(0),
   row: CardRowPlacementSchema,
+  /**
+   * Omit for a strength-only unit. A plain unit must not carry a script or
+   * starting keywords; those are intrinsic gameplay effects and must be
+   * declared through `ability` so the deck validator can count them.
+   */
+  ability: CardAbilitySchema.optional(),
 });
 export type UnitCardDefinition = z.infer<typeof UnitCardDefinitionSchema>;
 
@@ -59,6 +64,7 @@ export const SpecialCardDefinitionSchema = z.object({
   ...CardCommonShape,
   type: z.literal("special"),
   provision: z.number().int().min(0),
+  ability: CardAbilitySchema,
 });
 export type SpecialCardDefinition = z.infer<typeof SpecialCardDefinitionSchema>;
 
@@ -67,6 +73,7 @@ export const ArtifactCardDefinitionSchema = z.object({
   type: z.literal("artifact"),
   provision: z.number().int().min(0),
   row: CardRowPlacementSchema,
+  ability: CardAbilitySchema,
 });
 export type ArtifactCardDefinition = z.infer<typeof ArtifactCardDefinitionSchema>;
 
@@ -74,13 +81,34 @@ export const LeaderCardDefinitionSchema = z.object({
   ...CardCommonShape,
   type: z.literal("leader"),
   provisionBonus: z.number().int().min(0),
+  ability: CardAbilitySchema,
 });
 export type LeaderCardDefinition = z.infer<typeof LeaderCardDefinitionSchema>;
 
-export const CardDefinitionSchema = z.discriminatedUnion("type", [
-  UnitCardDefinitionSchema,
-  SpecialCardDefinitionSchema,
-  ArtifactCardDefinitionSchema,
-  LeaderCardDefinitionSchema,
-]);
+export const CardDefinitionSchema = z
+  .discriminatedUnion("type", [
+    UnitCardDefinitionSchema,
+    SpecialCardDefinitionSchema,
+    ArtifactCardDefinitionSchema,
+    LeaderCardDefinitionSchema,
+  ])
+  .superRefine((card, ctx) => {
+    if (card.type !== "unit" || card.ability) return;
+
+    if (card.script !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["script"],
+        message: "A plain unit without an ability must omit its script",
+      });
+    }
+    if (card.keywords.length > 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["keywords"],
+        message:
+          "A keyword-only unit must declare an ability so it counts as skilled",
+      });
+    }
+  });
 export type CardDefinition = z.infer<typeof CardDefinitionSchema>;

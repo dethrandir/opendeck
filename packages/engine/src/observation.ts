@@ -12,7 +12,10 @@ import { canActivateLeader, canActivateOrderEntity, getLegalActions } from "./le
 import { effectivePower } from "./power-pipeline.js";
 import type { CardInstance, LeaderInstance, MatchState, SideState } from "./types.js";
 
-function toObservedAbility(ab: CardInstance["definition"]["ability"]): ObservedAbility {
+function toObservedAbility(
+  ab: CardInstance["definition"]["ability"],
+): ObservedAbility | undefined {
+  if (!ab) return undefined;
   return {
     trigger: ab.trigger,
     name: ab.name,
@@ -51,7 +54,7 @@ function toObservedBoardCard(
     charges: card.charges,
     cooldown: card.cooldown,
     locked: card.statuses.locked,
-    zeal: Boolean(card.definition.ability.zeal),
+    zeal: Boolean(card.definition.ability?.zeal),
     canActivateOrder: isOwnerTurn && canActivateOrderEntity(card),
     ability: toObservedAbility(card.definition.ability),
     assets: { ...card.definition.assets },
@@ -94,7 +97,7 @@ function toObservedLeader(
     frame: leader.definition.frame,
     tags: [...leader.tags],
     provisionBonus: leader.definition.provisionBonus,
-    ability: toObservedAbility(leader.definition.ability),
+    ability: toObservedAbility(leader.definition.ability)!,
     charges: leader.charges,
     cooldown: leader.cooldown,
     available: isOwnerTurn && canActivateLeader(leader),

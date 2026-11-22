@@ -5,6 +5,7 @@ import type {
   DeckValidationError,
   LeaderCardDefinition,
 } from "@opendeck/shared";
+import { skilledUnitLimit } from "@opendeck/shared";
 
 export const MIN_DECK_CARDS = 15;
 export const BASE_PROVISION = 150;
@@ -26,6 +27,8 @@ export interface DeckSummary {
   unknownCardIds: string[];
   copies: Map<string, number>;
   typeCounts: Record<Exclude<CardType, "leader">, number>;
+  skilledUnits: number;
+  skilledLimit: number;
 }
 
 export interface DeckDraftValidation {
@@ -114,6 +117,7 @@ export function deckSummary(
   };
   let totalProvision = 0;
   let totalCards = 0;
+  let skilledUnits = 0;
 
   for (const cardId of draft.cardIds) {
     const card = cards[cardId];
@@ -124,6 +128,9 @@ export function deckSummary(
     if (card.type === "leader") continue;
     totalProvision += card.provision;
     totalCards += 1;
+    if (card.type === "unit" && card.ability !== undefined) {
+      skilledUnits += 1;
+    }
     copies.set(cardId, (copies.get(cardId) ?? 0) + 1);
     typeCounts[card.type] += 1;
   }
@@ -139,6 +146,8 @@ export function deckSummary(
     unknownCardIds,
     copies,
     typeCounts,
+    skilledUnits,
+    skilledLimit: skilledUnitLimit(totalCards),
   };
 }
 
@@ -209,6 +218,13 @@ export function validateDeckDraft(
         cardId,
       });
     }
+  }
+
+  if (summary.skilledUnits > summary.skilledLimit) {
+    errors.push({
+      code: "SKILL_LIMIT_EXCEEDED",
+      message: `Skilled units exceed the limit: ${summary.skilledUnits} used, ${summary.skilledLimit} allowed for ${summary.totalCards} cards.`,
+    });
   }
 
   if (summary.totalProvision > summary.provisionBudget) {

@@ -346,6 +346,40 @@ describe("Tier 4 — Player panels and match presentation", () => {
       expect(await text(browser, '[data-testid="provision-count"]')).toMatch(
         /\d+\s*\/\s*\d+/,
       );
+      expect(await text(browser, '[data-testid="skill-count"]')).toContain(
+        "6 / 6",
+      );
+
+      // A seventh skilled unit is visible immediately and blocks saving.
+      const overSkillCard = nonLeaders.find(
+        (card) =>
+          card.type === "unit" &&
+          card.ability !== undefined &&
+          !preset.cardIds.includes(card.id),
+      )!;
+      expect(overSkillCard).toBeTruthy();
+      await browser.fillSelector(
+        '[data-testid="card-search"]',
+        overSkillCard.name,
+      );
+      await browser.clickSelector(
+        `[data-testid="catalog-card"][data-card-id="${overSkillCard.id}"]`,
+      );
+      expect(await text(browser, '[data-testid="skill-count"]')).toContain(
+        "7 / 6",
+      );
+      expect(
+        await browser.evaluate<boolean>(
+          'document.querySelector("[data-testid=save-deck]").disabled',
+        ),
+      ).toBe(true);
+      await browser.clickSelector(
+        `[data-testid="deck-card-row"][data-card-id="${overSkillCard.id}"] [data-testid="remove-card"]`,
+      );
+      expect(await text(browser, '[data-testid="skill-count"]')).toContain(
+        "6 / 6",
+      );
+      await browser.fillSelector('[data-testid="card-search"]', "");
 
       const initialName = `Panel Forge ${Date.now()}`;
       const finalName = `${initialName} Edited`;

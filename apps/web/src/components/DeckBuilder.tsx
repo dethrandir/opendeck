@@ -469,6 +469,9 @@ export function DeckBuilder({
                     data-card-id={card.id}
                     data-rarity={card.rarity}
                     data-tags={card.tags.join("|")}
+                    data-skilled={
+                      card.type === "unit" && card.ability ? "true" : "false"
+                    }
                     title={
                       atLimit
                         ? `${card.name} — copy limit reached`
@@ -500,6 +503,7 @@ export function DeckBuilder({
                       <span className="catalog-name">{card.name}</span>
                       <span className="catalog-meta">
                         {TYPE_LABEL[card.type]} · {provisionOf(card)} prov
+                        {card.type === "unit" && card.ability ? " · skilled" : ""}
                       </span>
                     </span>
                     <span className="catalog-tags">
@@ -622,6 +626,34 @@ export function DeckBuilder({
                 {summary.remainingProvision < 0
                   ? `${Math.abs(summary.remainingProvision)} over`
                   : `${summary.remainingProvision} left`}
+              </span>
+            </div>
+          </section>
+
+          <section
+            className={`provision-panel skill-panel ${
+              summary.skilledUnits > summary.skilledLimit ? "is-over" : ""
+            }`}
+            aria-label="Skilled unit slots"
+          >
+            <div className="provision-line">
+              <span>Skilled units</span>
+              <strong data-testid="skill-count">
+                {summary.skilledUnits} / {summary.skilledLimit}
+              </strong>
+            </div>
+            <div className="provision-foot">
+              <span>Plain units, specials and artifacts are free.</span>
+              <span
+                className={
+                  summary.skilledUnits > summary.skilledLimit
+                    ? "provision-over"
+                    : ""
+                }
+              >
+                {summary.skilledUnits > summary.skilledLimit
+                  ? `${summary.skilledUnits - summary.skilledLimit} over`
+                  : "Leader excluded"}
               </span>
             </div>
           </section>
@@ -781,8 +813,11 @@ export function DeckBuilder({
                 <h2 data-testid="card-preview-name">{previewCard.name}</h2>
                 {previewCard.title ? <p className="preview-title">{previewCard.title}</p> : null}
                 <p className="preview-ability">
-                  <strong>{previewCard.ability.name}</strong>
-                  {previewCard.ability.description}
+                  <strong>
+                    {previewCard.ability?.name ?? "Strength only"}
+                  </strong>
+                  {previewCard.ability?.description ??
+                    "No ability. This unit contributes its printed power and keywords only."}
                 </p>
                 {previewCard.quote ? (
                   <blockquote>{previewCard.quote}</blockquote>
@@ -806,7 +841,7 @@ export function DeckBuilder({
                   </div>
                   <div>
                     <dt>Trigger</dt>
-                    <dd>{previewCard.ability.trigger}</dd>
+                    <dd>{previewCard.ability?.trigger ?? "plain"}</dd>
                   </div>
                 </dl>
                 <div className="preview-tags">

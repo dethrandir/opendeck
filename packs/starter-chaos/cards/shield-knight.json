@@ -10,18 +10,11 @@
     "historical",
     "fantasy"
   ],
-  "basePower": 4,
+  "basePower": 6,
   "armor": 1,
-  "provision": 5,
+  "provision": 6,
   "row": "melee",
-  "ability": {
-    "trigger": "deploy",
-    "name": "Kalkan Duvarı",
-    "description": "Hedef müttefik birime Kalkan (Shield) ve +2 güç verir.",
-    "targeting": "ally_unit"
-  },
   "assets": {
     "portrait": "assets/images/shield-knight.svg"
-  },
-  "script": "scripts/shield-knight.lua"
+  }
 }

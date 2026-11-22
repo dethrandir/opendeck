@@ -1,7 +1,7 @@
 {
   "id": "starter-chaos:deck-meme-wizards",
   "name": "Kaos & Büyü Trolleri",
-  "description": "Gandalf, Harry Potter, Shrek ve toksik motorlarla rakibin planını bozan kaotik kontrol destesi.",
+  "description": "Gandalf, Harry Potter, Shrek ve toksik motorlarla rakibin planını bozan kaotik kontrol destesi; Klavye Şövalyesi ve Kalkan Şövalyesi ön safları tutar.",
   "leaderCardId": "starter-chaos:archmage-troll",
   "cardIds": [
     "starter-chaos:gandalf",
@@ -11,13 +11,13 @@
     "starter-chaos:meteor-strike",
     "starter-chaos:keyboard-warrior",
     "starter-chaos:keyboard-warrior",
+    "starter-chaos:shield-knight",
+    "starter-chaos:shield-knight",
     "starter-chaos:toxic-streamer",
-    "starter-chaos:toxic-streamer",
-    "starter-chaos:vampire-lord",
     "starter-chaos:vampire-lord",
     "starter-chaos:cancel-culture",
     "starter-chaos:cancel-culture",
-    "starter-chaos:troll-spy",
+    "starter-chaos:coffee-buff",
     "starter-chaos:coffee-buff"
   ]
 }

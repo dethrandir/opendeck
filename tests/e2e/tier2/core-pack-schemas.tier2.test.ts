@@ -615,7 +615,6 @@ describe("Tier 2 — Boundary & Negative: Core Pack & Schemas (Features #1–#6)
               armor: 0,
               provision: idx === 0 ? 12 : 11,
               row: "melee",
-              ability: { trigger: "none", name: "N", description: "", targeting: "none" },
               assets: { portrait: `assets/images/u-${idx}.svg` },
             },
           })),
@@ -633,6 +632,39 @@ describe("Tier 2 — Boundary & Negative: Core Pack & Schemas (Features #1–#6)
       expect(res.totalProvision).toBe(166);
       expect(res.provisionBudget).toBe(165);
       expect(res.errors.some((e) => e.code === "PROVISION_EXCEEDED")).toBe(true);
+    });
+
+    it("F6-T2-3b: rejects a deck over the skilled-unit cap with SKILL_LIMIT_EXCEEDED", async () => {
+      const registry = await loadStarterRegistry(true);
+      const res = validateDeck(
+        {
+          leaderCardId: "starter-chaos:iron-marshal",
+          cardIds: [
+            "starter-chaos:stalin",
+            "starter-chaos:napoleon",
+            "starter-chaos:julius-caesar",
+            "starter-chaos:gigachad",
+            "starter-chaos:gandalf",
+            "starter-chaos:harry-potter",
+            "starter-chaos:shrek",
+            "starter-chaos:red-guard",
+            "starter-chaos:red-guard",
+            "starter-chaos:shield-knight",
+            "starter-chaos:shield-knight",
+            "starter-chaos:trench-sniper",
+            "starter-chaos:trench-sniper",
+            "starter-chaos:keyboard-warrior",
+            "starter-chaos:keyboard-warrior",
+          ],
+        },
+        registry,
+      );
+      expect(res.valid).toBe(false);
+      expect(res.skilledUnits).toBe(7);
+      expect(res.skilledLimit).toBe(6);
+      expect(
+        res.errors.some((e) => e.code === "SKILL_LIMIT_EXCEEDED"),
+      ).toBe(true);
     });
 
     it("F6-T2-4: enforces rarity copy limits (max 1 legendary/epic, max 2 rare/common)", async () => {

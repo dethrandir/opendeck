@@ -106,6 +106,9 @@ export function HandCard({
 }) {
   const power = card.basePower ?? card.provision;
   const rarity = rarityPresentation(card.rarity);
+  const abilityLabel = card.ability
+    ? `${card.ability.name}: ${card.ability.description}`
+    : "Strength only — no ability";
   return (
     <button
       type="button"
@@ -123,9 +126,10 @@ export function HandCard({
       data-card-id={card.cardId}
       data-rarity={card.rarity}
       data-rarity-frame={rarity.frame}
+      data-has-ability={card.ability ? "true" : "false"}
       style={rarityStyleVars(card.rarity) as CSSProperties}
-      aria-label={`${rarity.label} ${card.type === "special" ? "special" : card.row ?? card.type} ${card.name}. ${power} power. ${card.ability.name}: ${card.ability.description}`}
-      title={`${card.name} — ${rarity.label} — ${card.ability.name}: ${card.ability.description}`}
+      aria-label={`${rarity.label} ${card.type === "special" ? "special" : card.row ?? card.type} ${card.name}. ${power} power. ${abilityLabel}`}
+      title={`${card.name} — ${rarity.label} — ${abilityLabel}`}
       aria-pressed={selected}
       aria-grabbed={dragging}
       disabled={disabled}
@@ -155,11 +159,13 @@ export function HandCard({
           {rarity.label}
         </span>
         <span className="card-name">{card.name}</span>
-        <span className="card-ability">{card.ability.name}</span>
+        <span className="card-ability">
+          {card.ability?.name ?? "Strength only"}
+        </span>
       </span>
       <span className="card-foot">
         <span className="card-type">{card.type === "special" ? "Special" : card.row ?? card.type}</span>
-        <span className="card-trigger">{card.ability.trigger}</span>
+        <span className="card-trigger">{card.ability?.trigger ?? "plain"}</span>
       </span>
     </button>
   );

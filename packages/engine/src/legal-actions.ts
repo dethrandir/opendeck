@@ -148,7 +148,7 @@ export function computeValidTargets(
 
 export function canActivateOrderEntity(card: CardInstance): boolean {
   const ab = card.definition.ability;
-  if (ab.trigger !== "order") return false;
+  if (!ab || ab.trigger !== "order") return false;
   if (card.statuses.locked) return false;
   if (card.cooldown > 0) return false;
   if (ab.charges !== 0 && card.charges <= 0) return false;
@@ -174,10 +174,9 @@ export function getLegalPlayCardActions(
   const actions: Array<Extract<LegalAction, { type: "play_card" }>> = [];
 
   for (const card of sideState.hand) {
+    const ability = card.definition.ability;
     const targeting =
-      card.definition.ability.trigger === "deploy"
-        ? card.definition.ability.targeting
-        : "none";
+      ability?.trigger === "deploy" ? ability.targeting : "none";
     if (card.definition.type === "special") {
       if (targeting === "none") {
         actions.push({
@@ -289,7 +288,7 @@ export function getLegalActions(
   for (const row of ["melee", "ranged"] as const) {
     for (const card of sideState.rows[row]) {
       if (!canActivateOrderEntity(card)) continue;
-      const targeting = card.definition.ability.targeting;
+      const targeting = card.definition.ability?.targeting ?? "none";
       if (targeting === "none") {
         actions.push({
           type: "use_order",

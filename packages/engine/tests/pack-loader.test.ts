@@ -26,14 +26,22 @@ describe("PackLoader", () => {
     expect(ENGINE_VERSION).toBe("0.1.0");
   });
 
-  it("loads packs/starter-chaos with 21 cards, 6 emotes, 2 preset decks, and 21 scripts", async () => {
+  it("loads packs/starter-chaos with 21 cards, 6 emotes, 2 preset decks, and 17 scripts", async () => {
     const registry = await loadPacksFromDir(realPacksDir, { strict: true });
     expect(registry.errors).toEqual([]);
     expect(registry.packs.size).toBe(1);
     expect(registry.cards.size).toBe(21);
     expect(registry.emotes.size).toBe(6);
     expect(registry.decks.size).toBe(2);
-    expect(registry.scripts.size).toBe(21);
+    expect(registry.scripts.size).toBe(17);
+    for (const cardId of [
+      "starter-chaos:red-guard",
+      "starter-chaos:shield-knight",
+      "starter-chaos:trench-sniper",
+      "starter-chaos:keyboard-warrior",
+    ]) {
+      expect(registry.scripts.has(cardId), cardId).toBe(false);
+    }
 
     const pack = registry.packs.get("starter-chaos");
     expect(pack).toBeDefined();
@@ -49,7 +57,7 @@ describe("PackLoader", () => {
     const packDir = path.join(root, "starter-chaos");
     cpSync(path.join(realPacksDir, "starter-chaos"), packDir, { recursive: true });
 
-    const cardPath = path.join(packDir, "cards", "red-guard.json");
+    const cardPath = path.join(packDir, "cards", "stalin.json");
     const card = JSON.parse(readFileSync(cardPath, "utf8"));
     card.script = "../../etc/passwd";
     writeFileSync(cardPath, JSON.stringify(card, null, 2));

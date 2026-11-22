@@ -74,7 +74,7 @@ describe("Fog-of-War MatchObservation & legalActions Enumerator", () => {
         cardIds: [
           "starter-chaos:meteor-strike", // special, enemy_row
           "starter-chaos:cancel-culture", // special, enemy_unit
-          "starter-chaos:trench-sniper", // unit, enemy_unit
+          "starter-chaos:vampire-lord", // unit, enemy_unit
           ...Array(7).fill("starter-chaos:red-guard"),
         ],
       },
@@ -86,12 +86,12 @@ describe("Fog-of-War MatchObservation & legalActions Enumerator", () => {
     sessions.push(match);
 
     // Empty enemy board: special enemy_unit (cancel-culture) should NOT be playable,
-    // while unit enemy_unit (trench-sniper) IS playable with validTargets: [],
+    // while unit enemy_unit (vampire-lord) IS playable with validTargets: [],
     // and special enemy_row (meteor-strike) IS playable with validRows: [] and 2 row targets!
     const p1Hand = getObservation(match, "p1").p1.hand!;
     const meteorId = p1Hand.find((c) => c.cardId === "starter-chaos:meteor-strike")!.instanceId;
     const cancelId = p1Hand.find((c) => c.cardId === "starter-chaos:cancel-culture")!.instanceId;
-    const sniperId = p1Hand.find((c) => c.cardId === "starter-chaos:trench-sniper")!.instanceId;
+    const sniperId = p1Hand.find((c) => c.cardId === "starter-chaos:vampire-lord")!.instanceId;
 
     let actions = getLegalActions(match, "p1");
     const meteorAct = actions.find(
@@ -116,7 +116,7 @@ describe("Fog-of-War MatchObservation & legalActions Enumerator", () => {
     expect(sniperAct?.type).toBe("play_card");
     if (sniperAct?.type === "play_card") {
       expect(sniperAct.validTargets).toEqual([]);
-      expect(sniperAct.validRows).toEqual(["ranged"]);
+      expect(sniperAct.validRows).toEqual(["melee"]);
     }
 
     // Spawn a targetable red-guard and Harry Potter (with triggerOnPlay -> immune) on P2

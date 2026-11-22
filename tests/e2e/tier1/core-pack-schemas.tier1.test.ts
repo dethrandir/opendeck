@@ -179,6 +179,38 @@ describe("Tier 1 — Core Pack & Schemas (Features #1–#6)", () => {
       }
     });
 
+    it("F2-T1-2b: parses a strength-only unit with no ability, script or keywords", () => {
+      const parsed = CardDefinitionSchema.safeParse({
+        id: "custom-pack:plain-guard",
+        name: "Plain Guard",
+        type: "unit",
+        rarity: "common",
+        basePower: 6,
+        armor: 1,
+        provision: 6,
+        row: "melee",
+        assets: { portrait: "assets/images/plain-guard.svg" },
+      });
+      expect(parsed.success).toBe(true);
+      if (parsed.success && parsed.data.type === "unit") {
+        expect(parsed.data.ability).toBeUndefined();
+        expect(parsed.data.script).toBeUndefined();
+      }
+      expect(
+        CardDefinitionSchema.safeParse({
+          id: "custom-pack:keyword-only",
+          name: "Keyword Only",
+          type: "unit",
+          rarity: "rare",
+          basePower: 3,
+          provision: 7,
+          row: "any",
+          keywords: ["spy"],
+          assets: { portrait: "assets/images/keyword-only.svg" },
+        }).success,
+      ).toBe(false);
+    });
+
     it("F2-T1-3: parses special card omitting basePower and row", () => {
       const parsed = CardDefinitionSchema.safeParse({
         id: "custom-pack:blizzard",
@@ -348,8 +380,10 @@ describe("Tier 1 — Core Pack & Schemas (Features #1–#6)", () => {
       const parsed = DeckValidationResultSchema.safeParse({
         valid: true,
         totalCards: 15,
-        totalProvision: 94,
+        totalProvision: 104,
         provisionBudget: 165,
+        skilledUnits: 6,
+        skilledLimit: 6,
         errors: [],
       });
       expect(parsed.success).toBe(true);
@@ -753,7 +787,7 @@ describe("Tier 1 — Core Pack & Schemas (Features #1–#6)", () => {
       expect(registry.cards.size).toBe(21);
       expect(registry.emotes.size).toBe(6);
       expect(registry.decks.size).toBe(2);
-      expect(registry.scripts.size).toBe(21);
+      expect(registry.scripts.size).toBe(17);
       for (const deck of registry.decks.values()) {
         expect(deck.isPreset).toBe(true);
       }
@@ -920,30 +954,90 @@ describe("Tier 1 — Core Pack & Schemas (Features #1–#6)", () => {
   });
 
   describe("Feature #6: Deck Validator", () => {
-    it("F6-T1-1: validates starter-chaos:deck-historical (15 cards, 94/165 provision)", async () => {
+    it("F6-T1-1: validates starter-chaos:deck-historical (15 cards, 104/165 provision, 6/6 skilled)", async () => {
       const registry = await loadStarterRegistry(true);
       const deck = registry.decks.get("starter-chaos:deck-historical")!;
       const result = validateDeck(deck, registry);
       expect(result).toEqual({
         valid: true,
         totalCards: 15,
-        totalProvision: 94,
+        totalProvision: 104,
         provisionBudget: 165,
+        skilledUnits: 6,
+        skilledLimit: 6,
         errors: [],
       });
     });
 
-    it("F6-T1-2: validates starter-chaos:deck-meme-wizards (15 cards, 99/165 provision)", async () => {
+    it("F6-T1-2: validates starter-chaos:deck-meme-wizards (15 cards, 98/165 provision, 6/6 skilled)", async () => {
       const registry = await loadStarterRegistry(true);
       const deck = registry.decks.get("starter-chaos:deck-meme-wizards")!;
       const result = validateDeck(deck, registry);
       expect(result).toEqual({
         valid: true,
         totalCards: 15,
-        totalProvision: 99,
+        totalProvision: 98,
         provisionBudget: 165,
+        skilledUnits: 6,
+        skilledLimit: 6,
         errors: [],
       });
+    });
+
+    it("F6-T1-2b: rejects seven skilled copies in fifteen cards and accepts six", async () => {
+      const registry = await loadStarterRegistry(true);
+      const plain = [
+        "starter-chaos:red-guard",
+        "starter-chaos:red-guard",
+        "starter-chaos:shield-knight",
+        "starter-chaos:shield-knight",
+        "starter-chaos:trench-sniper",
+        "starter-chaos:trench-sniper",
+        "starter-chaos:keyboard-warrior",
+        "starter-chaos:keyboard-warrior",
+      ];
+      const six = validateDeck(
+        {
+          leaderCardId: "starter-chaos:iron-marshal",
+          cardIds: [
+            "starter-chaos:stalin",
+            "starter-chaos:napoleon",
+            "starter-chaos:julius-caesar",
+            "starter-chaos:gigachad",
+            "starter-chaos:gandalf",
+            "starter-chaos:harry-potter",
+            ...plain,
+            "starter-chaos:meteor-strike",
+          ],
+        },
+        registry,
+      );
+      expect(six.valid).toBe(true);
+      expect(six.skilledUnits).toBe(6);
+      expect(six.skilledLimit).toBe(6);
+
+      const seven = validateDeck(
+        {
+          leaderCardId: "starter-chaos:iron-marshal",
+          cardIds: [
+            "starter-chaos:stalin",
+            "starter-chaos:napoleon",
+            "starter-chaos:julius-caesar",
+            "starter-chaos:gigachad",
+            "starter-chaos:gandalf",
+            "starter-chaos:harry-potter",
+            "starter-chaos:shrek",
+            ...plain,
+          ],
+        },
+        registry,
+      );
+      expect(seven.valid).toBe(false);
+      expect(seven.skilledUnits).toBe(7);
+      expect(seven.skilledLimit).toBe(6);
+      expect(
+        seven.errors.some((e) => e.code === "SKILL_LIMIT_EXCEEDED"),
+      ).toBe(true);
     });
 
     it("F6-T1-3: validates deck at exact provisionBudget (165) and exact minCards (15)", async () => {
@@ -972,7 +1066,6 @@ describe("Tier 1 — Core Pack & Schemas (Features #1–#6)", () => {
               armor: 0,
               provision: 11,
               row: "melee",
-              ability: { trigger: "none", name: "None", description: "", targeting: "none" },
               assets: { portrait: `assets/images/u-${idx}.svg` },
             },
           })),
@@ -1002,19 +1095,19 @@ describe("Tier 1 — Core Pack & Schemas (Features #1–#6)", () => {
         "starter-chaos:harry-potter",
         "starter-chaos:julius-caesar",
         "starter-chaos:shrek",
-        "starter-chaos:toxic-streamer",
-        "starter-chaos:troll-spy",
-        "starter-chaos:vampire-lord",
         "starter-chaos:field-medic",
-        "starter-chaos:field-medic",
-        "starter-chaos:keyboard-warrior",
-        "starter-chaos:keyboard-warrior",
         "starter-chaos:red-guard",
         "starter-chaos:red-guard",
         "starter-chaos:shield-knight",
         "starter-chaos:shield-knight",
         "starter-chaos:trench-sniper",
         "starter-chaos:trench-sniper",
+        "starter-chaos:keyboard-warrior",
+        "starter-chaos:keyboard-warrior",
+        "starter-chaos:meteor-strike",
+        "starter-chaos:cancel-culture",
+        "starter-chaos:cancel-culture",
+        "starter-chaos:coffee-buff",
       ];
       const result = validateDeck(
         { leaderCardId: "starter-chaos:iron-marshal", cardIds },
@@ -1023,6 +1116,8 @@ describe("Tier 1 — Core Pack & Schemas (Features #1–#6)", () => {
       );
       expect(result.valid).toBe(true);
       expect(result.totalCards).toBe(20);
+      expect(result.skilledUnits).toBe(8);
+      expect(result.skilledLimit).toBe(8);
       expect(result.provisionBudget).toBe(215);
     });
 
@@ -1043,7 +1138,7 @@ describe("Tier 1 — Core Pack & Schemas (Features #1–#6)", () => {
       expect(result.errors).toEqual([]);
     });
 
-    it("F6-T1-6: validates unlockAllCards: false when ownedCardIds Set covers 1-copy singleton deck", async () => {
+    it("F6-T1-6: validates unlockAllCards: false when ownedCardIds Set covers a legal singleton deck", async () => {
       const registry = await loadStarterRegistry(true);
       const singletonCards = [
         "starter-chaos:stalin",
@@ -1051,24 +1146,24 @@ describe("Tier 1 — Core Pack & Schemas (Features #1–#6)", () => {
         "starter-chaos:gandalf",
         "starter-chaos:gigachad",
         "starter-chaos:harry-potter",
-        "starter-chaos:julius-caesar",
-        "starter-chaos:shrek",
-        "starter-chaos:toxic-streamer",
-        "starter-chaos:troll-spy",
-        "starter-chaos:vampire-lord",
-        "starter-chaos:field-medic",
-        "starter-chaos:keyboard-warrior",
         "starter-chaos:red-guard",
         "starter-chaos:shield-knight",
         "starter-chaos:trench-sniper",
+        "starter-chaos:keyboard-warrior",
+        "starter-chaos:meteor-strike",
+        "starter-chaos:cancel-culture",
+        "starter-chaos:coffee-buff",
+        "starter-chaos:propaganda-radio",
       ];
       const owned = new Set(["starter-chaos:iron-marshal", ...singletonCards]);
       const result = validateDeck(
         { leaderCardId: "starter-chaos:iron-marshal", cardIds: singletonCards },
         registry,
-        { unlockAllCards: false, ownedCardIds: owned },
+        { minCards: 13, unlockAllCards: false, ownedCardIds: owned },
       );
       expect(result.valid).toBe(true);
+      expect(result.skilledUnits).toBe(5);
+      expect(result.skilledLimit).toBe(5);
     });
   });
 });

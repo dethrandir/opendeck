@@ -2,6 +2,7 @@ import type {
   DeckValidationError,
   DeckValidationResult,
 } from "@opendeck/shared";
+import { skilledUnitLimit } from "@opendeck/shared";
 import type { PackRegistry } from "./pack-loader.js";
 
 export interface DeckValidationOptions {
@@ -78,6 +79,7 @@ export function validateDeck(
   }
 
   let totalProvision = 0;
+  let skilledUnits = 0;
   const counts = new Map<string, number>();
 
   for (const cardId of deck.cardIds) {
@@ -101,7 +103,18 @@ export function validateDeck(
     }
 
     totalProvision += card.provision;
+    if (card.type === "unit" && card.ability !== undefined) {
+      skilledUnits += 1;
+    }
     counts.set(cardId, (counts.get(cardId) ?? 0) + 1);
+  }
+
+  const skilledLimit = skilledUnitLimit(deck.cardIds.length);
+  if (skilledUnits > skilledLimit) {
+    errors.push({
+      code: "SKILL_LIMIT_EXCEEDED",
+      message: `Skilled units exceed the deck limit (${skilledUnits} > ${skilledLimit})`,
+    });
   }
 
   for (const [cardId, count] of counts) {
@@ -142,6 +155,8 @@ export function validateDeck(
     totalCards: deck.cardIds.length,
     totalProvision,
     provisionBudget,
+    skilledUnits,
+    skilledLimit,
     errors,
   };
 }

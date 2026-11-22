@@ -299,7 +299,7 @@ export function KitchenSink() {
     selectionMode === "card"
       ? "Gandalf is selected: one ranged row and two targets are exposed."
       : selectionMode === "order"
-        ? "The Red Guard order exposes enemy unit targets."
+        ? "The Caesar order exposes enemy unit targets."
         : selectionMode === "leader"
           ? "The Marshal leader ability exposes the enemy melee row."
           : "No card is selected; the board is in its resting state.";

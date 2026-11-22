@@ -22,7 +22,7 @@ describe("gallery asset resolver", () => {
   });
 
   it("maps only the explicit allowlisted starter assets to imported URLs", () => {
-    expect(GALLERY_ASSET_KEYS).toHaveLength(11);
+    expect(GALLERY_ASSET_KEYS).toHaveLength(12);
     for (const key of GALLERY_ASSET_KEYS) {
       const [packId, ...pathParts] = key.split("/");
       const url = galleryAssetUrl(packId!, pathParts.join("/"));

@@ -90,7 +90,7 @@ function buildSideState(
         `Invalid deck card for ${side}: ${cid}`,
       );
     }
-    const isOrder = def.ability.trigger === "order";
+    const isOrder = def.ability?.trigger === "order";
     deckCards.push({
       instanceId: stateInit.nextId(),
       definition: def,
@@ -105,7 +105,7 @@ function buildSideState(
       armor: def.type === "unit" ? def.armor : 0,
       statuses: createDefaultStatusMap(def.keywords),
       tags: [...def.tags],
-      charges: isOrder ? (def.ability.charges ?? 1) : 0,
+      charges: isOrder ? (def.ability?.charges ?? 1) : 0,
       cooldown: 0,
       playedThisTurn: false,
       meta: {},
@@ -738,10 +738,9 @@ export function applyAction(
         );
       }
       const card = ss.hand[handIdx]!;
+      const ability = card.definition.ability;
       const targeting =
-        card.definition.ability.trigger === "deploy"
-          ? card.definition.ability.targeting
-          : "none";
+        ability?.trigger === "deploy" ? ability.targeting : "none";
       const validTargets =
         targeting === "none"
           ? []
@@ -886,7 +885,14 @@ export function applyAction(
           `Order ability on ${card.definition.name} is not ready`,
         );
       }
-      const targeting = card.definition.ability.targeting;
+      const ability = card.definition.ability;
+      if (!ability) {
+        throw new EngineError(
+          "ILLEGAL_ACTION",
+          `${card.definition.name} has no order ability`,
+        );
+      }
+      const targeting = ability.targeting;
       const validTargets =
         targeting === "none"
           ? []
@@ -896,10 +902,10 @@ export function applyAction(
           ? undefined
           : resolveTargetArg(state, validTargets, action.target, true);
 
-      if (card.definition.ability.charges !== 0) {
+      if (ability.charges !== 0) {
         card.charges = Math.max(0, card.charges - 1);
       }
-      card.cooldown = card.definition.ability.cooldown ?? 0;
+      card.cooldown = ability.cooldown ?? 0;
       state.turnActionTaken = true;
 
       emitEvent(state, "order_activated", side, {

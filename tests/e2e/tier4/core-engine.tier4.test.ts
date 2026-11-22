@@ -199,13 +199,18 @@ describe("Tier 4 — Realistic Multi-Feature Scenarios (Phase 1 Core Engine)", (
     obsShrek = getObservation(match, "p1").p1.rows.melee.find((c) => c.instanceId === shrek.instanceId)!;
     expect(obsShrek.boost).toBe(2);
 
-    // P2 verifies Trench Sniper cannot target immune Harry Potter, and uses Vampire Lord on Gigachad (bleeding 3)
-    const sniper = spawnCard(match, { side: "p2", cardId: "starter-chaos:trench-sniper", zone: "hand" });
+    // P2 verifies Vampire Lord cannot target immune Harry Potter, and uses it on Gigachad (bleeding 3)
+    const sniper = spawnCard(match, { side: "p2", cardId: "starter-chaos:vampire-lord", zone: "hand" });
     const sniperLegal = getLegalActions(match, "p2").find(
       (a) => a.type === "play_card" && a.cardInstanceId === sniper.instanceId,
     )!;
     if (sniperLegal.type === "play_card") {
-      expect(sniperLegal.validTargets?.some((t) => t.kind === "unit" && t.instanceId === harry.instanceId)).toBe(false);
+      expect(sniperLegal.validTargets?.length ?? 0).toBeGreaterThan(0);
+      expect(
+        sniperLegal.validTargets?.some(
+          (t) => t.kind === "unit" && t.instanceId === harry.instanceId,
+        ),
+      ).toBe(false);
     }
     const vamp = spawnCard(match, { side: "p2", cardId: "starter-chaos:vampire-lord", zone: "hand" });
     applyAction(match, "p2", {
@@ -262,8 +267,8 @@ describe("Tier 4 — Realistic Multi-Feature Scenarios (Phase 1 Core Engine)", (
 
     expect(r2Start.observation.rounds[0]).toEqual({
       round: 1,
-      p1Power: 5,
-      p2Power: 5,
+      p1Power: 6,
+      p2Power: 6,
       winnerSide: "tie",
     });
     expect(r2Start.observation.p1.crowns).toBe(1);

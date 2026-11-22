@@ -39,13 +39,6 @@ function statuses(overrides: Partial<StatusMap> = {}): StatusMap {
  * so a content change cannot silently drift the bench.
  */
 const FIXTURE_ABILITIES: Record<string, ObservedAbility> = {
-  "starter-chaos:red-guard": {
-    trigger: "deploy",
-    name: "Omuz Omuza",
-    description:
-      "Sahada başka bir 'historical' müttefik varsa kendine +2 güç kazanır.",
-    targeting: "none",
-  },
   "starter-chaos:troll-spy": {
     trigger: "deploy",
     name: "İstihbarat Sızdır",
@@ -67,10 +60,20 @@ const FIXTURE_ABILITIES: Record<string, ObservedAbility> = {
       "Rakibin Ön Hattındaki (Melee) en güçlü birime 3 hasar verir ve onu Kilitler (Lock).",
     targeting: "none",
   },
+  "starter-chaos:julius-caesar": {
+    trigger: "order",
+    name: "Lejyon Düzeni",
+    description:
+      "Hedef müttefik birime +2 güç verir; hedef 'historical' ise +1 Zırh ekler. (Cooldown: 2)",
+    targeting: "ally_unit",
+    charges: 0,
+    cooldown: 2,
+    zeal: false,
+  },
 };
 
-function ability(cardId: string): ObservedAbility {
-  return FIXTURE_ABILITIES[cardId]!;
+function ability(cardId: string): ObservedAbility | undefined {
+  return FIXTURE_ABILITIES[cardId];
 }
 
 /** Public card definitions used by cue rarity lookup and the battle log. */
@@ -82,12 +85,25 @@ export const FIXTURE_CARDS: CardDefinitionIndex = {
     rarity: "common",
     tags: ["historical", "soviet"],
     keywords: [],
+    basePower: 6,
+    armor: 1,
+    provision: 6,
+    row: "melee",
+    assets: portrait("red-guard"),
+  },
+  "starter-chaos:julius-caesar": {
+    id: "starter-chaos:julius-caesar",
+    name: "Jül Sezar",
+    type: "unit",
+    rarity: "epic",
+    tags: ["historical", "roman"],
+    keywords: [],
     basePower: 5,
     armor: 1,
-    provision: 4,
+    provision: 8,
     row: "melee",
-    ability: ability("starter-chaos:red-guard"),
-    assets: portrait("red-guard"),
+    ability: ability("starter-chaos:julius-caesar"),
+    assets: portrait("julius-caesar"),
   },
   "starter-chaos:troll-spy": {
     id: "starter-chaos:troll-spy",
@@ -148,8 +164,8 @@ const RARITY_CARD: Record<
     cardId: "starter-chaos:red-guard",
     name: "Kızıl Muhafız",
     art: "red-guard",
-    power: 5,
-    provision: 4,
+    power: 6,
+    provision: 6,
     armor: 1,
   },
   rare: {
@@ -343,8 +359,8 @@ export const FIXTURE_ACTIONS: LegalAction[] = [
   },
   {
     type: "use_order",
-    sourceInstanceId: "p1-melee-common",
-    cardName: "Kızıl Muhafız",
+    sourceInstanceId: "p1-melee-caesar",
+    cardName: "Jül Sezar",
     requiresTarget: true,
     validTargets: [TARGET_UNIT],
   },
@@ -373,8 +389,8 @@ export const FIXTURE_OBSERVATION: MatchObservation = {
     displayName: "You",
     crowns: 1,
     passed: false,
-    totalPower: 9,
-    rowPowers: { melee: 5, ranged: 4 },
+    totalPower: 15,
+    rowPowers: { melee: 11, ranged: 4 },
     rows: {
       melee: [
         boardCard({
@@ -383,10 +399,22 @@ export const FIXTURE_OBSERVATION: MatchObservation = {
           name: "Kızıl Muhafız",
           rarity: "common",
           row: "melee",
-          basePower: 5,
+          basePower: 6,
           owner: "p1",
           position: 0,
           art: "red-guard",
+          armor: 1,
+        }),
+        boardCard({
+          instanceId: "p1-melee-caesar",
+          cardId: "starter-chaos:julius-caesar",
+          name: "Jül Sezar",
+          rarity: "epic",
+          row: "melee",
+          basePower: 5,
+          owner: "p1",
+          position: 1,
+          art: "julius-caesar",
           armor: 1,
         }),
       ],

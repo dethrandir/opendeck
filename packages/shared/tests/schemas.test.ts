@@ -106,6 +106,52 @@ describe("@opendeck/shared schemas", () => {
         expect(unit.keywords).toEqual([]);
       }
 
+      const plainUnit = CardDefinitionSchema.parse({
+        id: "starter-chaos:plain-guard",
+        name: "Plain Guard",
+        type: "unit",
+        rarity: "common",
+        basePower: 6,
+        armor: 1,
+        provision: 6,
+        row: "melee",
+        assets: { portrait: "assets/images/plain-guard.svg" },
+      });
+      expect(plainUnit.type).toBe("unit");
+      if (plainUnit.type === "unit") {
+        expect(plainUnit.ability).toBeUndefined();
+        expect(plainUnit.script).toBeUndefined();
+        expect(plainUnit.keywords).toEqual([]);
+      }
+
+      const keywordOnly = CardDefinitionSchema.safeParse({
+        id: "starter-chaos:sneaky-unit",
+        name: "Sneaky Unit",
+        type: "unit",
+        rarity: "rare",
+        basePower: 3,
+        armor: 0,
+        provision: 7,
+        row: "any",
+        keywords: ["spy"],
+        assets: { portrait: "assets/images/sneaky-unit.svg" },
+      });
+      expect(keywordOnly.success).toBe(false);
+
+      const plainWithScript = CardDefinitionSchema.safeParse({
+        id: "starter-chaos:scripted-plain",
+        name: "Scripted Plain",
+        type: "unit",
+        rarity: "common",
+        basePower: 5,
+        armor: 0,
+        provision: 5,
+        row: "melee",
+        script: "scripts/scripted-plain.lua",
+        assets: { portrait: "assets/images/scripted-plain.svg" },
+      });
+      expect(plainWithScript.success).toBe(false);
+
       const special = CardDefinitionSchema.parse({
         id: "starter-chaos:meteor-strike",
         name: "Meteor",

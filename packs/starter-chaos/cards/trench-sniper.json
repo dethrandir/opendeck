@@ -9,18 +9,11 @@
   "tags": [
     "historical"
   ],
-  "basePower": 4,
+  "basePower": 6,
   "armor": 0,
-  "provision": 5,
+  "provision": 6,
   "row": "ranged",
-  "ability": {
-    "trigger": "deploy",
-    "name": "Temiz Atış",
-    "description": "Hedef rakip birime 2 hasar verir.",
-    "targeting": "enemy_unit"
-  },
   "assets": {
     "portrait": "assets/images/trench-sniper.svg"
-  },
-  "script": "scripts/trench-sniper.lua"
+  }
 }

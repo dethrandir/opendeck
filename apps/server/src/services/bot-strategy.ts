@@ -773,13 +773,14 @@ function simulateAction(
       next.turnActionTaken = true;
 
       if (card.type === "special") {
-        if (action.target && (card.ability?.targeting ?? "none") !== "none") {
+        const specialTargeting = card.ability?.targeting ?? "none";
+        if (action.target && specialTargeting !== "none") {
           applyTargetEffect(
             next,
             ctx.botSide,
             action.target,
             abilityEffectMagnitude(
-              card.ability.targeting,
+              specialTargeting,
               "special",
               action.target,
               ctx.botSide,

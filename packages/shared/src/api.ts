@@ -196,6 +196,8 @@ export const DeckValidationErrorResponseSchema = z.object({
   totalCards: z.number().int().min(0),
   totalProvision: z.number().int().min(0),
   provisionBudget: z.number().int().min(0),
+  skilledUnits: z.number().int().min(0).default(0),
+  skilledLimit: z.number().int().min(0).default(0),
 });
 export type DeckValidationErrorResponse = z.infer<
   typeof DeckValidationErrorResponseSchema

@@ -24,12 +24,6 @@ function unit(
     rarity: "common",
     tags: [],
     keywords: [],
-    ability: {
-      trigger: "none",
-      name: "Plain",
-      description: "",
-      targeting: "none",
-    },
     assets: { portrait: `${id}.png` },
     type: "unit",
     basePower: 4,
@@ -81,17 +75,35 @@ const cards: Record<string, CardDefinition> = Object.fromEntries(
       tags: ["fantasy", "wizard"],
       rarity: "legendary",
       provision: 11,
+      ability: {
+        trigger: "deploy",
+        name: "Skill",
+        description: "",
+        targeting: "none",
+      },
     }),
     unit("gigachad", {
       name: "Gigachad",
       tags: ["meme"],
       rarity: "epic",
       provision: 9,
+      ability: {
+        trigger: "deploy",
+        name: "Skill",
+        description: "",
+        targeting: "none",
+      },
     }),
     unit("field-medic", {
       name: "Field Medic",
       tags: ["historical", "support"],
       provision: 3,
+      ability: {
+        trigger: "deploy",
+        name: "Skill",
+        description: "",
+        targeting: "none",
+      },
     }),
     unit("shield-knight", {
       name: "Shield Knight",
@@ -108,11 +120,29 @@ const cards: Record<string, CardDefinition> = Object.fromEntries(
       tags: ["fantasy"],
       rarity: "rare",
       provision: 6,
+      ability: {
+        trigger: "deploy",
+        name: "Skill",
+        description: "",
+        targeting: "none",
+      },
     }),
     unit("coffee-buff", {
       name: "Coffee Buff",
       tags: ["meme"],
       provision: 2,
+    }),
+    unit("caesar", {
+      name: "Caesar",
+      tags: ["historical"],
+      rarity: "epic",
+      provision: 8,
+      ability: {
+        trigger: "deploy",
+        name: "Skill",
+        description: "",
+        targeting: "none",
+      },
     }),
     leader("iron-marshal", { name: "Iron Marshal", tags: ["historical", "leader"] }),
     leader("archmage-troll", {
@@ -191,6 +221,7 @@ describe("filterCatalog", () => {
       "test:keyboard-warrior",
       "test:vampire-lord",
       "test:coffee-buff",
+      "test:caesar",
     ]);
   });
 });
@@ -209,6 +240,16 @@ describe("deckSummary", () => {
     expect(summary.provisionBudget).toBe(170);
     expect(summary.remainingProvision).toBe(151);
     expect(summary.leader?.id).toBe("test:archmage-troll");
+  });
+
+  it("counts skilled units separately from plain, special and artifact slots", () => {
+    const summary = deckSummary(
+      { leaderCardId: "test:iron-marshal", cardIds: legalFifteen },
+      cards,
+    );
+    expect(summary.totalCards).toBe(15);
+    expect(summary.skilledUnits).toBe(6);
+    expect(summary.skilledLimit).toBe(6);
   });
 
   it("counts only resolvable non-leader cards and reports unknown ids", () => {
@@ -327,6 +368,20 @@ describe("validateDeckDraft", () => {
     );
     expect(result.errors.map((error) => error.code)).toContain(
       "COPY_LIMIT_EXCEEDED",
+    );
+  });
+
+  it("rejects seven skilled units in a fifteen-card draft", () => {
+    const cardIds = [...legalFifteen];
+    cardIds[cardIds.length - 1] = "test:caesar";
+    const result = validateDeckDraft(
+      { leaderCardId: "test:iron-marshal", cardIds },
+      cards,
+    );
+    expect(result.summary.skilledUnits).toBe(7);
+    expect(result.summary.skilledLimit).toBe(6);
+    expect(result.errors.map((error) => error.code)).toContain(
+      "SKILL_LIMIT_EXCEEDED",
     );
   });
 

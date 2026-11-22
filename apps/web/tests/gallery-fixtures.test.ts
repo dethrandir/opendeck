@@ -26,7 +26,7 @@ interface RawCard {
   provision?: number;
   row?: string;
   provisionBonus?: number;
-  ability: {
+  ability?: {
     trigger: string;
     name: string;
     description: string;
@@ -75,13 +75,13 @@ describe("gallery fixture parity with the starter pack", () => {
       expect(definition.tags, cardId).toEqual(raw.tags);
       expect(definition.keywords ?? [], cardId).toEqual(raw.keywords ?? []);
       expect(definition.assets.portrait, cardId).toBe(raw.assets.portrait);
-      expect(definition.ability.name, cardId).toBe(raw.ability.name);
-      expect(definition.ability.description, cardId).toBe(
-        raw.ability.description,
+      expect(definition.ability?.name, cardId).toBe(raw.ability?.name);
+      expect(definition.ability?.description, cardId).toBe(
+        raw.ability?.description,
       );
-      expect(definition.ability.trigger, cardId).toBe(raw.ability.trigger);
-      expect(definition.ability.targeting, cardId).toBe(
-        raw.ability.targeting,
+      expect(definition.ability?.trigger, cardId).toBe(raw.ability?.trigger);
+      expect(definition.ability?.targeting, cardId).toBe(
+        raw.ability?.targeting,
       );
       if (definition.type === "unit") {
         expect(definition.basePower, cardId).toBe(raw.basePower);
@@ -100,15 +100,16 @@ describe("gallery fixture parity with the starter pack", () => {
     const redGuard = FIXTURE_OBSERVATION.p1.rows.melee[0]!;
     expect(redGuard.cardId).toBe("starter-chaos:red-guard");
     expect(redGuard.armor).toBe(1);
-    expect(redGuard.effectivePower).toBe(5);
+    expect(redGuard.effectivePower).toBe(6);
+    expect(redGuard.ability).toBeUndefined();
 
     for (const card of FIXTURE_OBSERVATION.p1.hand ?? []) {
       const raw = rawCard(card.cardId);
       expect(card.tags, card.cardId).toEqual(raw.tags);
       expect(card.keywords, card.cardId).toEqual(raw.keywords ?? []);
-      expect(card.ability.name, card.cardId).toBe(raw.ability.name);
-      expect(card.ability.description, card.cardId).toBe(
-        raw.ability.description,
+      expect(card.ability?.name, card.cardId).toBe(raw.ability?.name);
+      expect(card.ability?.description, card.cardId).toBe(
+        raw.ability?.description,
       );
     }
 
@@ -119,16 +120,17 @@ describe("gallery fixture parity with the starter pack", () => {
     for (const [side, cardId] of raws) {
       const leader = FIXTURE_OBSERVATION[side].leader;
       const raw = rawCard(cardId);
+      const rawAbility = raw.ability!;
       expect(leader.cardId).toBe(raw.id);
       expect(leader.name).toBe(raw.name);
       expect(leader.tags).toEqual(raw.tags);
       expect(leader.provisionBonus).toBe(raw.provisionBonus);
-      expect(leader.charges).toBe(raw.ability.charges);
-      expect(leader.ability.name).toBe(raw.ability.name);
-      expect(leader.ability.description).toBe(raw.ability.description);
-      expect(leader.ability.targeting).toBe(raw.ability.targeting);
-      expect(leader.ability.charges).toBe(raw.ability.charges);
-      expect(leader.ability.zeal).toBe(raw.ability.zeal);
+      expect(leader.charges).toBe(rawAbility.charges);
+      expect(leader.ability.name).toBe(rawAbility.name);
+      expect(leader.ability.description).toBe(rawAbility.description);
+      expect(leader.ability.targeting).toBe(rawAbility.targeting);
+      expect(leader.ability.charges).toBe(rawAbility.charges);
+      expect(leader.ability.zeal).toBe(rawAbility.zeal);
       expect(leader.assets?.portrait).toBe(raw.assets.portrait);
       expect(
         galleryAssetUrl("starter-chaos", raw.assets.portrait),
@@ -145,7 +147,7 @@ describe("gallery fixture parity with the starter pack", () => {
       expect(entry.card.basePower).toBe(raw.basePower);
       expect(entry.card.armor).toBe(raw.armor ?? 0);
       expect(entry.card.assets?.portrait).toBe(raw.assets.portrait);
-      expect(entry.card.ability?.name).toBe(raw.ability.name);
+      expect(entry.card.ability?.name).toBe(raw.ability?.name);
     }
   });
 

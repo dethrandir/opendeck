@@ -28,11 +28,11 @@ const VALID_CUSTOM_CARDS = [
   "starter-chaos:red-guard",
   "starter-chaos:red-guard",
   "starter-chaos:field-medic",
-  "starter-chaos:field-medic",
   "starter-chaos:shield-knight",
   "starter-chaos:shield-knight",
   "starter-chaos:trench-sniper",
   "starter-chaos:trench-sniper",
+  "starter-chaos:propaganda-radio",
   "starter-chaos:propaganda-radio",
   "starter-chaos:troll-spy",
 ];
@@ -154,6 +154,47 @@ describe("Features #22 & #23: Packs, Hot-Reload & Deck CRUD", () => {
     expect(validCreate.statusCode).toBe(201);
     const deckId = validCreate.json().deck.id;
     expect(validCreate.json().validation.valid).toBe(true);
+    expect(validCreate.json().validation.skilledUnits).toBe(6);
+    expect(validCreate.json().validation.skilledLimit).toBe(6);
+
+    // Seven skilled copies in a 15-card deck -> 400 SKILL_LIMIT_EXCEEDED.
+    const overSkilled = await app.inject({
+      method: "POST",
+      url: "/api/v1/decks",
+      headers: { cookie: aliceCookie },
+      payload: {
+        name: "Too Skilled",
+        leaderCardId: "starter-chaos:iron-marshal",
+        cardIds: [
+          "starter-chaos:stalin",
+          "starter-chaos:napoleon",
+          "starter-chaos:julius-caesar",
+          "starter-chaos:gigachad",
+          "starter-chaos:gandalf",
+          "starter-chaos:harry-potter",
+          "starter-chaos:shrek",
+          "starter-chaos:red-guard",
+          "starter-chaos:red-guard",
+          "starter-chaos:shield-knight",
+          "starter-chaos:shield-knight",
+          "starter-chaos:trench-sniper",
+          "starter-chaos:trench-sniper",
+          "starter-chaos:keyboard-warrior",
+          "starter-chaos:keyboard-warrior",
+        ],
+      },
+    });
+    expect(overSkilled.statusCode).toBe(400);
+    expect(overSkilled.json().code).toBe("INVALID_DECK");
+    expect(overSkilled.json().skilledUnits).toBe(7);
+    expect(overSkilled.json().skilledLimit).toBe(6);
+    expect(
+      overSkilled
+        .json()
+        .errors.some(
+          (e: { code: string }) => e.code === "SKILL_LIMIT_EXCEEDED",
+        ),
+    ).toBe(true);
 
     // Bob cannot edit or delete Alice's deck -> 403
     const bobPut = await app.inject({

@@ -4,6 +4,7 @@ import redGuardPortrait from "../../../../packs/starter-chaos/assets/images/red-
 import trollSpyPortrait from "../../../../packs/starter-chaos/assets/images/troll-spy.svg?url";
 import harryPotterPortrait from "../../../../packs/starter-chaos/assets/images/harry-potter.svg?url";
 import gandalfPortrait from "../../../../packs/starter-chaos/assets/images/gandalf.svg?url";
+import juliusCaesarPortrait from "../../../../packs/starter-chaos/assets/images/julius-caesar.svg?url";
 import ironMarshalPortrait from "../../../../packs/starter-chaos/assets/images/iron-marshal.svg?url";
 import archmageTrollPortrait from "../../../../packs/starter-chaos/assets/images/archmage-troll.svg?url";
 
@@ -23,6 +24,7 @@ export const GALLERY_ASSET_URLS: Readonly<Record<string, string>> = {
   "starter-chaos/assets/images/troll-spy.svg": trollSpyPortrait,
   "starter-chaos/assets/images/harry-potter.svg": harryPotterPortrait,
   "starter-chaos/assets/images/gandalf.svg": gandalfPortrait,
+  "starter-chaos/assets/images/julius-caesar.svg": juliusCaesarPortrait,
   "starter-chaos/assets/images/iron-marshal.svg": ironMarshalPortrait,
   "starter-chaos/assets/images/archmage-troll.svg": archmageTrollPortrait,
   "starter-chaos/assets/emotes/heheheha.svg": hehehehaEmote,

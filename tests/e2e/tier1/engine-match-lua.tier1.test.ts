@@ -540,7 +540,7 @@ describe("Tier 1 — Engine, Match Loop & Lua Sandbox (Features #7–#17)", () =
       expect(res.observation.rounds[0]).toEqual({
         round: 1,
         p1Power: 7,
-        p2Power: 4,
+        p2Power: 6,
         winnerSide: "p1",
       });
       expect(res.observation.p1.crowns).toBe(1);
@@ -557,8 +557,8 @@ describe("Tier 1 — Engine, Match Loop & Lua Sandbox (Features #7–#17)", () =
 
       expect(res.observation.rounds[0]).toEqual({
         round: 1,
-        p1Power: 5,
-        p2Power: 5,
+        p1Power: 6,
+        p2Power: 6,
         winnerSide: "tie",
       });
       expect(res.observation.p1.crowns).toBe(1);
@@ -636,7 +636,7 @@ describe("Tier 1 — Engine, Match Loop & Lua Sandbox (Features #7–#17)", () =
       const napoleon = spawnCard(match, { side: "p1", cardId: "starter-chaos:napoleon", zone: "board", row: "melee" });
       const guard = spawnCard(match, { side: "p1", cardId: "starter-chaos:red-guard", zone: "board", row: "melee" });
       const coffee = spawnCard(match, { side: "p1", cardId: "starter-chaos:coffee-buff", zone: "hand" });
-      const sniper = spawnCard(match, { side: "p2", cardId: "starter-chaos:trench-sniper", zone: "hand" });
+      const sniper = spawnCard(match, { side: "p2", cardId: "starter-chaos:cancel-culture", zone: "hand" });
 
       expect(napoleon.instanceId).toBeTruthy();
       applyAction(match, "p1", {
@@ -648,18 +648,17 @@ describe("Tier 1 — Engine, Match Loop & Lua Sandbox (Features #7–#17)", () =
       applyAction(match, "p2", {
         type: "play_card",
         cardInstanceId: sniper.instanceId,
-        row: "ranged",
         target: { kind: "unit", instanceId: guard.instanceId },
       });
 
       const obsGuard = getObservation(match, "p1").p1.rows.melee.find(
         (c) => c.instanceId === guard.instanceId,
       )!;
-      // base 5, boost 4, armor 1 absorbed 1 of 2 dmg -> damage 1, napoleon aura +1 => 5 + 4 - 1 + 1 = 9
-      expect(obsGuard.basePower).toBe(5);
+      // base 6, boost 4, armor 1 absorbed 1 of 3 dmg -> damage 2, napoleon aura +1 => 6 + 4 - 2 + 1 = 9
+      expect(obsGuard.basePower).toBe(6);
       expect(obsGuard.boost).toBe(4);
       expect(obsGuard.armor).toBe(0);
-      expect(obsGuard.damage).toBe(1);
+      expect(obsGuard.damage).toBe(2);
       expect(obsGuard.auraModifier).toBe(1);
       expect(obsGuard.effectivePower).toBe(9);
     });
@@ -685,7 +684,7 @@ describe("Tier 1 — Engine, Match Loop & Lua Sandbox (Features #7–#17)", () =
       const match = await createPresetMatch({ seed: "stalin-heal", firstPlayer: "p1", skipMulligan: true });
       const guard = spawnCard(match, { side: "p1", cardId: "starter-chaos:red-guard", zone: "board", row: "melee" });
       const coffee = spawnCard(match, { side: "p1", cardId: "starter-chaos:coffee-buff", zone: "hand" });
-      const sniper = spawnCard(match, { side: "p2", cardId: "starter-chaos:trench-sniper", zone: "hand" });
+      const sniper = spawnCard(match, { side: "p2", cardId: "starter-chaos:cancel-culture", zone: "hand" });
       const stalin = spawnCard(match, { side: "p1", cardId: "starter-chaos:stalin", zone: "hand" });
 
       applyAction(match, "p1", {
@@ -697,7 +696,6 @@ describe("Tier 1 — Engine, Match Loop & Lua Sandbox (Features #7–#17)", () =
       applyAction(match, "p2", {
         type: "play_card",
         cardInstanceId: sniper.instanceId,
-        row: "ranged",
         target: { kind: "unit", instanceId: guard.instanceId },
       });
       applyAction(match, "p2", { type: "end_turn" });
@@ -708,7 +706,7 @@ describe("Tier 1 — Engine, Match Loop & Lua Sandbox (Features #7–#17)", () =
       )!;
       expect(obsGuard.damage).toBe(0);
       expect(obsGuard.boost).toBe(5); // +4 coffee + 1 vitality tick at p1 turn start
-      expect(obsGuard.effectivePower).toBe(10);
+      expect(obsGuard.effectivePower).toBe(11);
     });
 
     it("F12-T1-4: destroying napoleon immediately drops auraModifier from +1 to 0 on same-row historical allies", async () => {
@@ -758,15 +756,9 @@ describe("Tier 1 — Engine, Match Loop & Lua Sandbox (Features #7–#17)", () =
     it("F13-T1-1: shield blocks next hit completely (armor & power intact) and is consumed", async () => {
       const match = await createPresetMatch({ seed: "shield-status", firstPlayer: "p1", skipMulligan: true });
       const guard = spawnCard(match, { side: "p1", cardId: "starter-chaos:red-guard", zone: "board", row: "melee" });
-      const knight = spawnCard(match, { side: "p1", cardId: "starter-chaos:shield-knight", zone: "hand" });
+      match.sides.p1.rows.melee.find((c) => c.instanceId === guard.instanceId)!.statuses.shield = true;
 
-      applyAction(match, "p1", {
-        type: "play_card",
-        cardInstanceId: knight.instanceId,
-        row: "melee",
-        target: { kind: "unit", instanceId: guard.instanceId },
-      });
-      applyAction(match, "p1", { type: "end_turn" });
+      applyAction(match, "p1", { type: "pass" });
 
       applyAction(match, "p2", {
         type: "use_leader",
@@ -779,7 +771,7 @@ describe("Tier 1 — Engine, Match Loop & Lua Sandbox (Features #7–#17)", () =
       expect(obsGuard.statuses.shield).toBe(false);
       expect(obsGuard.armor).toBe(1);
       expect(obsGuard.damage).toBe(0);
-      expect(obsGuard.boost).toBe(2);
+      expect(obsGuard.boost).toBe(0);
     });
 
     it("F13-T1-2: bleeding ticks 1 damage per owner turn start from 3 down to 0", async () => {
@@ -934,12 +926,12 @@ end
       });
 
       const counter = spawnCard(match, { side: "p1", cardId: "meta-pack:counter", zone: "board", row: "melee" });
-      const knight = spawnCard(match, { side: "p1", cardId: "starter-chaos:shield-knight", zone: "hand" });
+      match.sides.p1.rows.melee.find((c) => c.instanceId === counter.instanceId)!.statuses.shield = true;
+      const filler = spawnCard(match, { side: "p1", cardId: "starter-chaos:keyboard-warrior", zone: "hand" });
       applyAction(match, "p1", {
         type: "play_card",
-        cardInstanceId: knight.instanceId,
-        row: "melee",
-        target: { kind: "unit", instanceId: counter.instanceId },
+        cardInstanceId: filler.instanceId,
+        row: "ranged",
       });
       applyAction(match, "p1", { type: "end_turn" });
 
@@ -960,7 +952,7 @@ end
       )!;
       expect(obsCounter.statuses.locked).toBe(false);
       expect(obsCounter.statuses.shield).toBe(false); // shield absorbed cancel-culture 3 dmg
-      expect(obsCounter.boost).toBe(4); // +2 knight + 1 tick1 + 1 tick2 (since stalin unlocked before end_turn)
+      expect(obsCounter.boost).toBe(2); // +1 tick1 +1 tick2 (since stalin unlocked before end_turn)
       expect(getLogs(match).some((l) => l.message === "ticks=2")).toBe(true);
     });
   });
@@ -1133,10 +1125,10 @@ end
 
       for (const viewer of ["p1", "p2", "spectator"] as const) {
         const obs = getObservation(match, viewer);
-        expect(obs.p1.totalPower).toBe(5);
-        expect(obs.p1.rowPowers.melee).toBe(5);
+        expect(obs.p1.totalPower).toBe(6);
+        expect(obs.p1.rowPowers.melee).toBe(6);
         expect(obs.p1.rows.melee[0]!.cardId).toBe("starter-chaos:red-guard");
-        expect(obs.p1.rows.melee[0]!.ability?.description.length).toBeGreaterThan(0);
+        expect(obs.p1.rows.melee[0]!.ability).toBeUndefined();
         expect(obs.p1.leader.cardId).toBe("starter-chaos:iron-marshal");
       }
     });
@@ -1192,7 +1184,7 @@ end
       const match = await createPresetMatch({ seed: "legal-targets", firstPlayer: "p1", skipMulligan: true });
       const ally = spawnCard(match, { side: "p1", cardId: "starter-chaos:red-guard", zone: "board", row: "melee" });
       const enemy = spawnCard(match, { side: "p2", cardId: "starter-chaos:shrek", zone: "board", row: "melee" });
-      const sniper = spawnCard(match, { side: "p1", cardId: "starter-chaos:trench-sniper", zone: "hand" });
+      const sniper = spawnCard(match, { side: "p1", cardId: "starter-chaos:vampire-lord", zone: "hand" });
       const medic = spawnCard(match, { side: "p1", cardId: "starter-chaos:field-medic", zone: "hand" });
       const meteor = spawnCard(match, { side: "p1", cardId: "starter-chaos:meteor-strike", zone: "hand" });
 
@@ -1274,7 +1266,7 @@ end
     it("F17-T1-2: highestRoundPower tracks max round board power across rounds", async () => {
       const match = await createPresetMatch({ seed: "telem-high-power", firstPlayer: "p1", skipMulligan: true });
       spawnCard(match, { side: "p1", cardId: "starter-chaos:gigachad", zone: "board", row: "melee" }); // 7
-      spawnCard(match, { side: "p2", cardId: "starter-chaos:red-guard", zone: "board", row: "melee" }); // 5
+      spawnCard(match, { side: "p2", cardId: "starter-chaos:red-guard", zone: "board", row: "melee" }); // 6
       applyAction(match, "p1", { type: "pass" });
       applyAction(match, "p2", { type: "pass" });
       autoFinishMulligan(match);
@@ -1285,14 +1277,14 @@ end
 
       const telemetry = extractMatchTelemetry(match);
       expect(telemetry.players.p1.highestRoundPower).toBe(13);
-      expect(telemetry.players.p2.highestRoundPower).toBe(5);
+      expect(telemetry.players.p2.highestRoundPower).toBe(6);
     });
 
     it("F17-T1-3: damageDealt and boostGiven sum actual HP damage and boosts per side", async () => {
       const match = await createPresetMatch({ seed: "telem-dmg-boost", firstPlayer: "p1", skipMulligan: true });
       const guard = spawnCard(match, { side: "p1", cardId: "starter-chaos:red-guard", zone: "board", row: "melee" });
       const coffee = spawnCard(match, { side: "p1", cardId: "starter-chaos:coffee-buff", zone: "hand" });
-      const sniper = spawnCard(match, { side: "p2", cardId: "starter-chaos:trench-sniper", zone: "hand" });
+      const sniper = spawnCard(match, { side: "p2", cardId: "starter-chaos:cancel-culture", zone: "hand" });
 
       applyAction(match, "p1", {
         type: "play_card",
@@ -1303,13 +1295,12 @@ end
       applyAction(match, "p2", {
         type: "play_card",
         cardInstanceId: sniper.instanceId,
-        row: "ranged",
         target: { kind: "unit", instanceId: guard.instanceId },
-      }); // 2 dmg vs 1 armor = 1 HP dmg
+      }); // 3 dmg vs 1 armor = 2 HP dmg
 
       const telemetry = extractMatchTelemetry(match);
       expect(telemetry.players.p1.boostGiven).toBe(4);
-      expect(telemetry.players.p2.damageDealt).toBe(1);
+      expect(telemetry.players.p2.damageDealt).toBe(2);
     });
 
     it("F17-T1-4: cardsPlayed and cardStats track per-card play counts, damageDealt, and boostGiven", async () => {
@@ -1322,11 +1313,10 @@ end
         target: { kind: "unit", instanceId: guard.instanceId },
       });
       applyAction(match, "p1", { type: "end_turn" });
-      const sniper = spawnCard(match, { side: "p2", cardId: "starter-chaos:trench-sniper", zone: "hand" });
+      const sniper = spawnCard(match, { side: "p2", cardId: "starter-chaos:cancel-culture", zone: "hand" });
       applyAction(match, "p2", {
         type: "play_card",
         cardInstanceId: sniper.instanceId,
-        row: "ranged",
         target: { kind: "unit", instanceId: guard.instanceId },
       });
 
@@ -1340,9 +1330,9 @@ end
       });
       expect(telemetry.players.p2.cardsPlayed).toBe(1);
       expect(telemetry.players.p2.cardStats).toContainEqual({
-        cardId: "starter-chaos:trench-sniper",
+        cardId: "starter-chaos:cancel-culture",
         timesPlayed: 1,
-        damageDealt: 1,
+        damageDealt: 2,
         boostGiven: 0,
       });
     });

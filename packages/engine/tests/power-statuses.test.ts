@@ -40,24 +40,25 @@ describe("Power Pipeline & Built-in Statuses", () => {
       p1: {
         leaderCardId: "starter-chaos:iron-marshal",
         cardIds: [
-          "starter-chaos:shield-knight", // 4 power, 1 armor, deploy: shield + boost 2
-          "starter-chaos:red-guard", // 5 power, 1 armor
-          ...Array(13).fill("starter-chaos:red-guard"),
+          "starter-chaos:red-guard", // 6 power, 1 armor, plain
+          "starter-chaos:harry-potter", // 4 power, deploy: immune + shield
+          "starter-chaos:shield-knight", // 6 power, 1 armor, plain
+          ...Array(12).fill("starter-chaos:red-guard"),
         ],
       },
       p2: {
         leaderCardId: "starter-chaos:archmage-troll",
         cardIds: [
-          "starter-chaos:trench-sniper", // 4 power, deploy: 2 dmg
           "starter-chaos:cancel-culture", // special: lock + 3 dmg
-          "starter-chaos:trench-sniper",
+          "starter-chaos:meteor-strike", // special: 2 dmg to a row
+          "starter-chaos:cancel-culture",
           ...Array(12).fill("starter-chaos:red-guard"),
         ],
       },
     });
     sessions.push(match);
 
-    // P1 plays red-guard to melee (5 power, 1 armor)
+    // P1 plays red-guard to melee (6 power, 1 armor)
     const p1Obs = getObservation(match, "p1");
     const rg = p1Obs.p1.hand!.find((c) => c.cardId === "starter-chaos:red-guard")!;
     applyAction(match, "p1", {
@@ -65,7 +66,7 @@ describe("Power Pipeline & Built-in Statuses", () => {
       cardInstanceId: rg.instanceId,
       row: "melee",
     });
-    // Use Iron Marshal leader on red-guard (+3 boost, +2 armor -> 8 power, 3 armor)
+    // Use Iron Marshal leader on red-guard (+3 boost, +2 armor -> 9 power, 3 armor)
     applyAction(match, "p1", {
       type: "use_leader",
       target: { kind: "unit", instanceId: rg.instanceId },
@@ -73,56 +74,88 @@ describe("Power Pipeline & Built-in Statuses", () => {
     applyAction(match, "p1", { type: "end_turn" });
 
     let mid = getObservation(match, "p1");
-    expect(mid.p1.rows.melee[0]?.effectivePower).toBe(8);
+    expect(mid.p1.rows.melee[0]?.effectivePower).toBe(9);
     expect(mid.p1.rows.melee[0]?.armor).toBe(3);
 
-    // P2 plays trench-sniper hitting red-guard for 2 -> armor absorbs 2 -> armor becomes 1, effectivePower stays 8
-    const sniper = mid.p2.hand ? mid.p2.hand[0]! : getObservation(match, "p2").p2.hand!.find((c) => c.cardId === "starter-chaos:trench-sniper")!;
+    // P2 plays cancel-culture on red-guard: 3 damage is fully absorbed by 3 armor
+    const ccFirst = getObservation(match, "p2").p2.hand!.find(
+      (c) => c.cardId === "starter-chaos:cancel-culture",
+    ) ?? spawnCard(match, {
+      side: "p2",
+      cardId: "starter-chaos:cancel-culture",
+      zone: "hand",
+    });
     applyAction(match, "p2", {
       type: "play_card",
-      cardInstanceId: sniper.instanceId,
-      row: "ranged",
+      cardInstanceId: ccFirst.instanceId,
       target: { kind: "unit", instanceId: rg.instanceId },
     });
     applyAction(match, "p2", { type: "end_turn" });
 
     mid = getObservation(match, "p1");
-    expect(mid.p1.rows.melee[0]?.armor).toBe(1);
-    expect(mid.p1.rows.melee[0]?.effectivePower).toBe(8);
+    expect(mid.p1.rows.melee[0]?.armor).toBe(0);
+    expect(mid.p1.rows.melee[0]?.effectivePower).toBe(9);
 
-    // P1 plays shield-knight giving shield + 2 boost to red-guard (power 10, shield true)
+    // P1 plays Harry Potter, whose deploy grants itself immune + shield.
+    const hp = getObservation(match, "p1").p1.hand!.find(
+      (c) => c.cardId === "starter-chaos:harry-potter",
+    ) ?? spawnCard(match, {
+      side: "p1",
+      cardId: "starter-chaos:harry-potter",
+      zone: "hand",
+    });
+    applyAction(match, "p1", {
+      type: "play_card",
+      cardInstanceId: hp.instanceId,
+      row: "ranged",
+    });
+    applyAction(match, "p1", { type: "end_turn" });
+
+    // P2 meteor-strike hits the ranged row; Harry's shield absorbs the whole hit.
+    const meteor = getObservation(match, "p2").p2.hand!.find(
+      (c) => c.cardId === "starter-chaos:meteor-strike",
+    ) ?? spawnCard(match, {
+      side: "p2",
+      cardId: "starter-chaos:meteor-strike",
+      zone: "hand",
+    });
+    applyAction(match, "p2", {
+      type: "play_card",
+      cardInstanceId: meteor.instanceId,
+      target: { kind: "row", side: "p1", row: "ranged" },
+    });
+    applyAction(match, "p2", { type: "end_turn" });
+
+    mid = getObservation(match, "p1");
+    const hpBoard = mid.p1.rows.ranged.find((u) => u.instanceId === hp.instanceId)!;
+    expect(hpBoard.statuses.shield).toBe(false);
+    expect(hpBoard.effectivePower).toBe(4);
+
+    // P1 plays the plain shield-knight; P2 cancels it: 1 armor + 2 hp -> power 4, locked.
     const sk = getObservation(match, "p1").p1.hand!.find(
       (c) => c.cardId === "starter-chaos:shield-knight",
-    )!;
+    ) ?? spawnCard(match, {
+      side: "p1",
+      cardId: "starter-chaos:shield-knight",
+      zone: "hand",
+    });
     applyAction(match, "p1", {
       type: "play_card",
       cardInstanceId: sk.instanceId,
       row: "melee",
-      target: { kind: "unit", instanceId: rg.instanceId },
     });
     applyAction(match, "p1", { type: "end_turn" });
 
-    mid = getObservation(match, "p1");
-    expect(mid.p1.rows.melee[0]?.statuses.shield).toBe(true);
-    expect(mid.p1.rows.melee[0]?.effectivePower).toBe(10);
-
-    // P2 uses archmage-troll leader (3 dmg) on shielded red-guard -> shield pops, 0 dmg taken, armor still 1!
-    applyAction(match, "p2", {
-      type: "use_leader",
-      target: { kind: "unit", instanceId: rg.instanceId },
-    });
-    mid = getObservation(match, "p2");
-    expect(mid.p1.rows.melee[0]?.statuses.shield).toBe(false);
-    expect(mid.p1.rows.melee[0]?.armor).toBe(1);
-    expect(mid.p1.rows.melee[0]?.effectivePower).toBe(10);
-
-    // P2 plays cancel-culture on trench-sniper? No, on shield-knight (4 power, 1 armor -> 3 dmg: 1 armor + 2 hp -> power 2, locked)
-    const cc = getObservation(match, "p2").p2.hand!.find(
+    const ccSecond = getObservation(match, "p2").p2.hand!.find(
       (c) => c.cardId === "starter-chaos:cancel-culture",
-    )!;
+    ) ?? spawnCard(match, {
+      side: "p2",
+      cardId: "starter-chaos:cancel-culture",
+      zone: "hand",
+    });
     applyAction(match, "p2", {
       type: "play_card",
-      cardInstanceId: cc.instanceId,
+      cardInstanceId: ccSecond.instanceId,
       target: { kind: "unit", instanceId: sk.instanceId },
     });
     applyAction(match, "p2", { type: "end_turn" });
@@ -130,7 +163,7 @@ describe("Power Pipeline & Built-in Statuses", () => {
     mid = getObservation(match, "p1");
     const skBoard = mid.p1.rows.melee.find((u) => u.instanceId === sk.instanceId)!;
     expect(skBoard.statuses.locked).toBe(true);
-    expect(skBoard.effectivePower).toBe(2);
+    expect(skBoard.effectivePower).toBe(4);
     expect(skBoard.armor).toBe(0);
   });
 
@@ -280,7 +313,7 @@ describe("Power Pipeline & Built-in Statuses", () => {
       target: { kind: "unit", instanceId: neighbor.instanceId },
     });
     let obs = getObservation(match, "p1");
-    expect(obs.p1.rows.melee[0]?.effectivePower).toBe(7);
+    expect(obs.p1.rows.melee[0]?.effectivePower).toBe(8);
     expect(obs.p1.rows.ranged[0]?.cooldown).toBe(2);
     expect(
       getLegalActions(match, "p1").some(
@@ -591,7 +624,7 @@ describe("Power Pipeline & Built-in Statuses", () => {
     expect(r2Obs.phase).toBe("mulligan");
     const r2Rg = r2Obs.p1.rows.melee.find((u) => u.instanceId === rg.instanceId)!;
     expect(r2Rg.auraModifier).toBe(1);
-    expect(r2Rg.effectivePower).toBe(6);
+    expect(r2Rg.effectivePower).toBe(7);
     expect(nap.instanceId).toBeDefined();
 
     // Part 2: on_turn_end hook on card A locks/destroys card B -> card B's on_turn_end must NOT run
@@ -956,7 +989,7 @@ describe("Power Pipeline & Built-in Statuses", () => {
       const survObs = obs.p1.rows.ranged.find((u) => u.instanceId === survivor.instanceId)!;
       expect(survObs).toBeDefined();
       expect(survObs.auraModifier).toBe(0);
-      expect(survObs.effectivePower).toBe(5);
+      expect(survObs.effectivePower).toBe(6);
       expect(obs.p1.graveyard).toHaveLength(40);
       expect(obs.p1.rows.melee).toHaveLength(1);
       expect(obs.p1.rows.melee[0]?.cardId).toBe(loopBId);

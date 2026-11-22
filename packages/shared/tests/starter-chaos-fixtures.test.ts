@@ -51,6 +51,21 @@ describe("packs/starter-chaos fixtures", () => {
     expect(parsedCards.get("starter-chaos:toxic-streamer")?.ability.trigger).toBe("engine");
     expect(parsedCards.get("starter-chaos:gigachad")?.keywords).toEqual(["resilience"]);
     expect(parsedCards.get("starter-chaos:troll-spy")?.keywords).toEqual(["spy"]);
+
+    for (const cardId of [
+      "starter-chaos:red-guard",
+      "starter-chaos:shield-knight",
+      "starter-chaos:trench-sniper",
+      "starter-chaos:keyboard-warrior",
+    ]) {
+      const card = parsedCards.get(cardId);
+      expect(card?.type, cardId).toBe("unit");
+      if (card?.type === "unit") {
+        expect(card.ability, cardId).toBeUndefined();
+        expect(card.script, cardId).toBeUndefined();
+        expect(card.keywords, cardId).toEqual([]);
+      }
+    }
   });
 
   it("validates both preset decks and cross-references card IDs", () => {
@@ -78,6 +93,12 @@ describe("packs/starter-chaos fixtures", () => {
         expect(c).toBeDefined();
         expect(c?.type).not.toBe("leader");
       }
+      const skilledUnits = deck.cardIds.filter((id) => {
+        const card = cardMap.get(id);
+        return card?.type === "unit" && card.ability !== undefined;
+      }).length;
+      expect(skilledUnits, deck.id).toBe(6);
+      expect(Math.floor((deck.cardIds.length * 2) / 5), deck.id).toBe(6);
     }
   });
 });

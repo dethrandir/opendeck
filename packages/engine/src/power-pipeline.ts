@@ -330,8 +330,8 @@ export function instantiateCard(
   zone: CardInstance["zone"],
 ): CardInstance {
   const id = `c_${state.nextInstanceNum++}`;
-  const isOrder = def.ability.trigger === "order";
-  const initialCharges = isOrder ? (def.ability.charges ?? 1) : 0;
+  const isOrder = def.ability?.trigger === "order";
+  const initialCharges = isOrder ? (def.ability?.charges ?? 1) : 0;
   return {
     instanceId: id,
     definition: def,

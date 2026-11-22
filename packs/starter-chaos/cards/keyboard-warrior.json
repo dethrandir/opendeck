@@ -10,18 +10,11 @@
     "meme",
     "streamer"
   ],
-  "basePower": 4,
+  "basePower": 6,
   "armor": 0,
-  "provision": 4,
+  "provision": 5,
   "row": "ranged",
-  "ability": {
-    "trigger": "deploy",
-    "name": "Caps Lock Saldırısı",
-    "description": "Hedef rakip birime 1 hasar verir. Sahada 2+ 'meme' müttefik varsa 3 hasar verir.",
-    "targeting": "enemy_unit"
-  },
   "assets": {
     "portrait": "assets/images/keyboard-warrior.svg"
-  },
-  "script": "scripts/keyboard-warrior.lua"
+  }
 }

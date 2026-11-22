@@ -14,6 +14,8 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 
 **Verified 2026-11-22 — Task 3 solo sandbox:** the main navigation now opens an authenticated REST-only sandbox. A player can start and reset a match with either preset or custom decks, an optional seed and optional mulligan; control both seats or the existing heuristic bot; spawn any loaded card into a hand or row; drive every enumerated legal action through the real board; and read live `ctx:log` output plus contained Lua errors. Sessions survive refresh, show a clean recovery notice after an API restart, and are refused to non-owners. Administrators can hot-reload `/packs` from the panel and see per-pack load errors; non-admins see the locked state and the server still refuses the global reload. `tests/e2e/tier4/web-sandbox.tier4.test.ts` verifies the real browser flow, bot mode, mulligan, spawning, logs/errors, admin reload and auth/ownership refusals. Details are in `.superpowers/sdd/2026-11-22-playable-game/task-3-sandbox-report.md`.
 
+**Verified 2026-11-22 — plain units and the skilled-unit cap:** starter units may omit `ability` and script and still play at printed strength. Shared schemas define plain units as no ability, no script, no starting keywords; the engine and server validate every custom deck against `floor(2 × N / 5)` skilled copies (15→6, 18→7, 25→10), counting copies and excluding the separately selected leader. The builder shows `used / allowed` and blocks saving over the cap. Both 15-card presets were rebalanced to 6 skilled units with real plain bodies instead of filler artifacts (historical 104/165, meme 98/165); draw order remains the normal seeded shuffle. The starter pack is version 1.1.0 at content fingerprint `sha256:7b06aa8033718a98701a217cda77d696f0feeca4d26f312a318742146adf265b`, recorded so future bot-strength comparisons are not conflated with this content change. Details are in `.superpowers/sdd/2026-11-22-playable-game/task-2-plain-report.md`.
+
 ## Faz 0 — Repo Foundation, Docs & Starter Content Pack
 - [x] Game Design, Content Pack Spec, Architecture & API docs
 - [x] Monorepo setup (`pnpm` workspaces, TypeScript, Vitest)
@@ -25,7 +27,8 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 - [x] `packages/engine` TDD suite:
   - [x] Pack loader & validator (`packs/starter-chaos` loads cleanly)
 - [x] Deck validator (provision budget, card copy limits, leader bonus)
-- [ ] Plain units without abilities/scripts; skilled-unit cap `floor(0.4 × deck size)`, excluding leaders; balance and validate both starter presets
+- [x] Plain units without abilities/scripts; skilled-unit cap `floor(0.4 × deck size)`, excluding leaders; balance and validate both starter presets
+  - Four common bodies (`red-guard`, `shield-knight`, `trench-sniper`, `keyboard-warrior`) are strength-only: no `ability`, no script, no starting keywords. Shared schema rejects a plain unit that carries either; engine and server count each skilled-unit copy and return `SKILL_LIMIT_EXCEEDED` over `floor(2 × N / 5)` (15→6, 18→7, 25→10). Both presets contain exactly 6 skilled units; historical provisions 104/165, meme 98/165. Starter pack content fingerprint `sha256:7b06aa80…adf265b` at pack version 1.1.0. See `.superpowers/sdd/2026-11-22-playable-game/task-2-plain-report.md`.
   - [x] Core Gwent loop (mulligan, play unit/special/artifact, 2 rows, neighbors, turn start/end, pass, Best-of-3 round resolution, resilience, doomed)
   - [x] Layered power & aura calculation (`basePower + boost - damage + auraModifier`, armor, shield, lock, bleeding, vitality, immune, spy)
   - [x] `wasmoon` Lua 5.4 sandbox execution, tag queries (`ctx:units({ tag = ... })`), VFX/SFX events, timeout/error isolation
@@ -57,7 +60,7 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 - [x] Clash Royale emote drawer + Mute opponent toggle + Animated Match Log + Spectator HUD
   - [x] Emote drawer, animated bubbles with per-tone effects, persisted mute and animated match log
   - [x] Spectator HUD (lobby live tables, read-only board/log, private hands, reactions, refresh-safe role, clean exit)
-- [ ] Deck Builder (leader selector, provision and skilled-unit slot counters, tag/rarity search, card preview)
+- [x] Deck Builder (leader selector, provision and skilled-unit slot counters, tag/rarity search, card preview)
 - [ ] User Stats & Profile Panel (win rate, streaks, top cards, rivalries, match history)
 
 ## Faz 4 — Solo Sandbox, Bot/LLM SDK & Docker Deployment
@@ -67,7 +70,7 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
   - Verified with real PvP (including rematch), strategic bot, `control_both` and `vs_bot` sandbox matches, a SIGKILL/restart of a temporary local server, cross-role auth and hidden-draw export checks, and replay after a live pack edit/hot reload. See `.superpowers/sdd/2026-11-22-playable-game/task-4-dataset-report.md`.
 - [ ] Private owner playtest of the release candidate; public launch requires explicit approval after play
 - [x] Built-in strategic PvE opponent **available (experimental)**: deterministic utility scorer with bounded lookahead over legal row/target/mulligan/pass/order/leader choices, mandatory heuristic prior/fallback, and only player-visible observations. Targeted decisions, both-seat hidden-information checks, forced fallback, unique-control paired benchmarks and latency are covered.
-- [ ] Validate strategic strength: the historical 64-seed held-out run is slightly below the heuristic (116–129–11; paired 19 better / 27 worse), **P1-first only** and **base starter pack pre-rebalance** (pack SHA-256 `a8977e50…`), not a validated improvement. Its independence-assuming estimates are descriptive; the harness now computes seed-cluster bootstrap/permutation inference. Heuristic remains the default/recommended opponent. A fresh post-rebalance evaluation (`strategy-postrebalance-001..064`, both first-player directions, approved pack hash gate) is pre-registered but not yet run.
+- [ ] Validate strategic strength: the pre-registered 64-seed held-out run is slightly below the heuristic (116–129–11; paired 19 better / 27 worse; McNemar p = 0.302; Wilson 95% 0.412–0.536), not a validated improvement. Heuristic remains the default/recommended opponent until a fresh paired evaluation favors strategic.
 - [x] Solo Sandbox UI (control both sides or play vs Bot, card spawner, live Lua log console, `/packs` hot-reload)
   - [x] REST-only authenticated panel, refresh recovery, both seats or strategic/heuristic/random bot, legal actions, card spawner, Lua log/error console, reset and administrator-only pack hot reload
 - [ ] `packages/sdk`: TypeScript Bot SDK + Python Heuristic Bot & Python LLM Agent example

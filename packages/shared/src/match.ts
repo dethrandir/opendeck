@@ -103,7 +103,7 @@ export const ObservedHandCardSchema = z.object({
   armor: z.number().int().min(0).optional(),
   provision: z.number().int().min(0),
   row: CardRowPlacementSchema.optional(),
-  ability: ObservedAbilitySchema,
+  ability: ObservedAbilitySchema.optional(),
   assets: CardAssetsSchema.optional(),
 });
 export type ObservedHandCard = z.infer<typeof ObservedHandCardSchema>;

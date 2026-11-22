@@ -30,9 +30,18 @@ export const DeckValidationErrorCodeSchema = z.enum([
   "MAX_CARDS",
   "PROVISION_EXCEEDED",
   "COPY_LIMIT_EXCEEDED",
+  "SKILL_LIMIT_EXCEEDED",
   "CARD_NOT_OWNED",
 ]);
 export type DeckValidationErrorCode = z.infer<typeof DeckValidationErrorCodeSchema>;
+
+/**
+ * Skilled units may occupy at most 40% of deck slots, rounded down. Each copy
+ * counts; the separately selected leader is not part of `totalCards`.
+ */
+export function skilledUnitLimit(totalCards: number): number {
+  return Math.floor((totalCards * 2) / 5);
+}
 
 export const DeckValidationErrorSchema = z.object({
   code: DeckValidationErrorCodeSchema,
@@ -46,6 +55,8 @@ export const DeckValidationResultSchema = z.object({
   totalCards: z.number().int().min(0),
   totalProvision: z.number().int().min(0),
   provisionBudget: z.number().int().min(0),
+  skilledUnits: z.number().int().min(0).default(0),
+  skilledLimit: z.number().int().min(0).default(0),
   errors: z.array(DeckValidationErrorSchema),
 });
 export type DeckValidationResult = z.infer<typeof DeckValidationResultSchema>;

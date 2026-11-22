@@ -6,6 +6,7 @@ import {
   createMatch,
   disposeMatch,
   getLegalActions,
+  getLogs,
   getObservation,
   loadPacksFromDir,
   spawnCard,
@@ -63,7 +64,7 @@ describe("packs/starter-chaos — All 21 Cards & Preset Decks Integration", () =
       target: { kind: "unit", instanceId: ally.instanceId },
     });
     const obs = getObservation(m, "p1");
-    expect(obs.p1.rows.ranged[0]?.effectivePower).toBe(7);
+    expect(obs.p1.rows.ranged[0]?.effectivePower).toBe(9);
     expect(obs.p1.rows.ranged[0]?.armor).toBe(2);
     expect(obs.p1.leader.charges).toBe(1);
   });
@@ -165,7 +166,7 @@ describe("packs/starter-chaos — All 21 Cards & Preset Decks Integration", () =
     });
     const obs = getObservation(m, "p1");
     const allyBoard = obs.p1.rows.melee.find((u) => u.instanceId === ally.instanceId)!;
-    expect(allyBoard.effectivePower).toBe(7);
+    expect(allyBoard.effectivePower).toBe(8);
     expect(allyBoard.armor).toBe(2);
     expect(obs.p1.rows.melee.find((u) => u.instanceId === caesar.instanceId)?.cooldown).toBe(2);
   });
@@ -230,42 +231,63 @@ describe("packs/starter-chaos — All 21 Cards & Preset Decks Integration", () =
     expect(obs.p2.rows.melee.find((u) => u.instanceId === enemy.instanceId)?.effectivePower).toBe(6);
   });
 
-  it("11. keyboard-warrior: 1 dmg normally, 3 dmg when 2+ meme allies on board", async () => {
-    const m = await createTestDuel([], []);
-    const enemy = spawnCard(m, { side: "p2", cardId: "starter-chaos:gigachad", row: "melee" }); // 7
-    spawnCard(m, { side: "p1", cardId: "starter-chaos:shrek", row: "melee" }); // 1st meme + kw itself = 2 memes!
-    const kw = spawnCard(m, { side: "p1", cardId: "starter-chaos:keyboard-warrior", zone: "hand" });
+  it.each([
+    ["starter-chaos:red-guard", 6, 1],
+    ["starter-chaos:shield-knight", 6, 1],
+    ["starter-chaos:trench-sniper", 6, 0],
+    ["starter-chaos:keyboard-warrior", 6, 0],
+  ] as const)(
+    "plain unit %s: printed stats only, no ability, script or Lua hook",
+    async (cardId, basePower, armor) => {
+      const def = registry.cards.get(cardId);
+      expect(def?.type).toBe("unit");
+      if (def?.type !== "unit") return;
+      expect(def.basePower).toBe(basePower);
+      expect(def.armor).toBe(armor);
+      expect(def.ability).toBeUndefined();
+      expect(def.script).toBeUndefined();
+      expect(def.keywords).toEqual([]);
+      expect(registry.scripts.has(cardId)).toBe(false);
 
-    applyAction(m, "p1", {
-      type: "play_card",
-      cardInstanceId: kw.instanceId,
-      row: "ranged",
-      target: { kind: "unit", instanceId: enemy.instanceId },
-    });
-    expect(getObservation(m, "p1").p2.rows.melee[0]?.effectivePower).toBe(4);
-  });
+      const m = await createTestDuel([], []);
+      const plain = spawnCard(m, { side: "p1", cardId, zone: "hand" });
+      applyAction(m, "p1", {
+        type: "play_card",
+        cardInstanceId: plain.instanceId,
+        row: def.row === "any" ? "melee" : def.row,
+      });
+      const obs = getObservation(m, "p1");
+      const board = [
+        ...obs.p1.rows.melee,
+        ...obs.p1.rows.ranged,
+      ].find((u) => u.instanceId === plain.instanceId)!;
+      expect(board.effectivePower).toBe(basePower);
+      expect(board.armor).toBe(armor);
+      expect(board.ability).toBeUndefined();
+      expect(board.zeal).toBe(false);
+      expect(getLogs(m).filter((entry) => entry.level === "error")).toEqual([]);
+    },
+  );
 
-  it("12. red-guard: +2 self boost when another historical ally exists", async () => {
+  it("12. red-guard plain body stays 6/1 beside another historical ally; tag counting lives on Stalin/Napoleon", async () => {
     const m = await createTestDuel([], []);
     spawnCard(m, { side: "p1", cardId: "starter-chaos:field-medic", row: "ranged" });
     const rg = spawnCard(m, { side: "p1", cardId: "starter-chaos:red-guard", zone: "hand" });
     applyAction(m, "p1", { type: "play_card", cardInstanceId: rg.instanceId, row: "melee" });
-    expect(getObservation(m, "p1").p1.rows.melee[0]?.effectivePower).toBe(7);
+    const board = getObservation(m, "p1").p1.rows.melee[0]!;
+    expect(board.effectivePower).toBe(6);
+    expect(board.armor).toBe(1);
+    expect(board.ability).toBeUndefined();
   });
 
-  it("13. shield-knight: grants shield and +2 boost to ally unit", async () => {
+  it("13. shield-knight plain body grants no shield; Harry remains the shield source", async () => {
     const m = await createTestDuel([], []);
     const ally = spawnCard(m, { side: "p1", cardId: "starter-chaos:trench-sniper", row: "ranged" });
     const sk = spawnCard(m, { side: "p1", cardId: "starter-chaos:shield-knight", zone: "hand" });
-    applyAction(m, "p1", {
-      type: "play_card",
-      cardInstanceId: sk.instanceId,
-      row: "melee",
-      target: { kind: "unit", instanceId: ally.instanceId },
-    });
-    const a = getObservation(m, "p1").p1.rows.ranged[0]!;
-    expect(a.statuses.shield).toBe(true);
-    expect(a.effectivePower).toBe(6);
+    applyAction(m, "p1", { type: "play_card", cardInstanceId: sk.instanceId, row: "melee" });
+    const obs = getObservation(m, "p1");
+    expect(obs.p1.rows.ranged.find((u) => u.instanceId === ally.instanceId)?.statuses.shield).toBe(false);
+    expect(obs.p1.rows.melee.find((u) => u.instanceId === sk.instanceId)?.effectivePower).toBe(6);
   });
 
   it("14. field-medic: applies 3 vitality to ally unit", async () => {
@@ -281,7 +303,7 @@ describe("packs/starter-chaos — All 21 Cards & Preset Decks Integration", () =
     expect(getObservation(m, "p1").p1.rows.ranged[0]?.statuses.vitality).toBe(3);
   });
 
-  it("15. trench-sniper: deals 2 damage to target enemy unit", async () => {
+  it("15. trench-sniper plain body deals no deploy damage and needs no target", async () => {
     const m = await createTestDuel([], []);
     const enemy = spawnCard(m, { side: "p2", cardId: "starter-chaos:gigachad", row: "melee" });
     const ts = spawnCard(m, { side: "p1", cardId: "starter-chaos:trench-sniper", zone: "hand" });
@@ -289,9 +311,10 @@ describe("packs/starter-chaos — All 21 Cards & Preset Decks Integration", () =
       type: "play_card",
       cardInstanceId: ts.instanceId,
       row: "ranged",
-      target: { kind: "unit", instanceId: enemy.instanceId },
     });
-    expect(getObservation(m, "p1").p2.rows.melee[0]?.effectivePower).toBe(5);
+    const obs = getObservation(m, "p1");
+    expect(obs.p2.rows.melee.find((u) => u.instanceId === enemy.instanceId)?.effectivePower).toBe(7);
+    expect(obs.p1.rows.ranged[0]?.effectivePower).toBe(6);
   });
 
   it("16. vampire-lord: applies 3 bleeding to target enemy unit", async () => {
@@ -345,7 +368,7 @@ describe("packs/starter-chaos — All 21 Cards & Preset Decks Integration", () =
       target: { kind: "row", side: "p2", row: "ranged" },
     });
     const obs = getObservation(m, "p1");
-    expect(obs.p2.rows.ranged.map((u) => u.effectivePower)).toEqual([5, 2]);
+    expect(obs.p2.rows.ranged.map((u) => u.effectivePower)).toEqual([5, 4]);
     expect(obs.p1.graveyard.some((g) => g.instanceId === ms.instanceId)).toBe(true);
   });
 
@@ -375,7 +398,7 @@ describe("packs/starter-chaos — All 21 Cards & Preset Decks Integration", () =
       target: { kind: "unit", instanceId: ally.instanceId },
     });
     const a = getObservation(m, "p1").p1.rows.ranged[0]!;
-    expect(a.effectivePower).toBe(8);
+    expect(a.effectivePower).toBe(10);
     expect(a.statuses.vitality).toBe(2);
   });
 
@@ -395,7 +418,7 @@ describe("packs/starter-chaos — All 21 Cards & Preset Decks Integration", () =
       target: { kind: "unit", instanceId: ally.instanceId },
     });
     const obs = getObservation(m, "p1");
-    expect(obs.p1.rows.ranged.find((u) => u.instanceId === ally.instanceId)?.effectivePower).toBe(6);
+    expect(obs.p1.rows.ranged.find((u) => u.instanceId === ally.instanceId)?.effectivePower).toBe(8);
     expect(obs.p1.rows.ranged.find((u) => u.instanceId === radio.instanceId)?.cooldown).toBe(2);
   });
 

@@ -575,18 +575,32 @@ end
     it("F12-T2-1: unit kept alive solely by napoleon +1 aura dies immediately when napoleon is locked", async () => {
       const match = await createPresetMatch({ seed: "aura-life-support", firstPlayer: "p1", skipMulligan: true });
       spawnCard(match, { side: "p1", cardId: "starter-chaos:napoleon", zone: "board", row: "melee" });
-      const guard = spawnCard(match, { side: "p1", cardId: "starter-chaos:red-guard", zone: "board", row: "melee" }); // 5 pow, 1 armor, +1 aura = 6
-      applyAction(match, "p1", { type: "pass" });
+      const guard = spawnCard(match, { side: "p1", cardId: "starter-chaos:red-guard", zone: "board", row: "melee" }); // 6 pow, 1 armor, +1 aura = 7
+      applyAction(match, "p1", {
+        type: "use_leader",
+        target: { kind: "unit", instanceId: guard.instanceId },
+      }); // +3 boost, +2 armor -> 9 power, 3 armor
+      const filler = spawnCard(match, { side: "p1", cardId: "starter-chaos:keyboard-warrior", zone: "hand" });
+      applyAction(match, "p1", {
+        type: "play_card",
+        cardInstanceId: filler.instanceId,
+        row: "ranged",
+      });
+      applyAction(match, "p1", { type: "end_turn" });
 
-      // Deal 6 dmg total to guard: armor 1 absorbs 1, damage 5 -> base 5 - 5 + aura 1 = 1 effectivePower!
-      const c1 = spawnCard(match, { side: "p2", cardId: "starter-chaos:trench-sniper", zone: "hand" }); // 2 dmg -> 1 dmg hp
-      const c2 = spawnCard(match, { side: "p2", cardId: "starter-chaos:trench-sniper", zone: "hand" }); // 2 dmg -> 3 dmg hp
-      const c3 = spawnCard(match, { side: "p2", cardId: "starter-chaos:trench-sniper", zone: "hand" }); // 2 dmg -> 5 dmg hp
-      applyAction(match, "p2", { type: "play_card", cardInstanceId: c1.instanceId, row: "ranged", target: { kind: "unit", instanceId: guard.instanceId } });
+      // 9 damage: four cancels (armor 3 + 9 HP) -> 6 + 3 boost - 9 + 1 aura = 1.
+      const c1 = spawnCard(match, { side: "p2", cardId: "starter-chaos:cancel-culture", zone: "hand" });
+      const c2 = spawnCard(match, { side: "p2", cardId: "starter-chaos:cancel-culture", zone: "hand" });
+      const c3 = spawnCard(match, { side: "p2", cardId: "starter-chaos:cancel-culture", zone: "hand" });
+      const c4 = spawnCard(match, { side: "p2", cardId: "starter-chaos:cancel-culture", zone: "hand" });
+      applyAction(match, "p2", { type: "play_card", cardInstanceId: c1.instanceId, target: { kind: "unit", instanceId: guard.instanceId } });
       applyAction(match, "p2", { type: "end_turn" });
-      applyAction(match, "p2", { type: "play_card", cardInstanceId: c2.instanceId, row: "ranged", target: { kind: "unit", instanceId: guard.instanceId } });
+      applyAction(match, "p1", { type: "pass" });
+      applyAction(match, "p2", { type: "play_card", cardInstanceId: c2.instanceId, target: { kind: "unit", instanceId: guard.instanceId } });
       applyAction(match, "p2", { type: "end_turn" });
-      applyAction(match, "p2", { type: "play_card", cardInstanceId: c3.instanceId, row: "ranged", target: { kind: "unit", instanceId: guard.instanceId } });
+      applyAction(match, "p2", { type: "play_card", cardInstanceId: c3.instanceId, target: { kind: "unit", instanceId: guard.instanceId } });
+      applyAction(match, "p2", { type: "end_turn" });
+      applyAction(match, "p2", { type: "play_card", cardInstanceId: c4.instanceId, target: { kind: "unit", instanceId: guard.instanceId } });
       applyAction(match, "p2", { type: "end_turn" });
 
       const guardSurviving = getObservation(match, "p1").p1.rows.melee.find((c) => c.instanceId === guard.instanceId)!;
@@ -692,7 +706,7 @@ end
 
     it("F12-T2-5: armor absorbs damage before HP damage even when unit has positive boost", async () => {
       const match = await createPresetMatch({ seed: "armor-with-boost", firstPlayer: "p1", skipMulligan: true });
-      const guard = spawnCard(match, { side: "p1", cardId: "starter-chaos:red-guard", zone: "board", row: "melee" }); // 5 pow, 1 armor
+      const guard = spawnCard(match, { side: "p1", cardId: "starter-chaos:red-guard", zone: "board", row: "melee" }); // 6 pow, 1 armor
       const filler = spawnCard(match, { side: "p1", cardId: "starter-chaos:red-guard", zone: "hand" });
       applyAction(match, "p1", {
         type: "use_leader",
@@ -707,7 +721,7 @@ end
       expect(obsGuard.armor).toBe(0);
       expect(obsGuard.damage).toBe(0);
       expect(obsGuard.boost).toBe(3);
-      expect(obsGuard.effectivePower).toBe(8);
+      expect(obsGuard.effectivePower).toBe(9);
     });
   });
 
@@ -715,9 +729,8 @@ end
     it("F13-T2-1: shield absorbs both a 1-damage ping and a 3-damage hit equally, then consumes", async () => {
       const match = await createPresetMatch({ seed: "shield-absorbs", firstPlayer: "p1", skipMulligan: true });
       const g1 = spawnCard(match, { side: "p1", cardId: "starter-chaos:red-guard", zone: "board", row: "melee" });
-      const k1 = spawnCard(match, { side: "p1", cardId: "starter-chaos:shield-knight", zone: "hand" });
-      applyAction(match, "p1", { type: "play_card", cardInstanceId: k1.instanceId, row: "melee", target: { kind: "unit", instanceId: g1.instanceId } });
-      applyAction(match, "p1", { type: "end_turn" });
+      match.sides.p1.rows.melee.find((c) => c.instanceId === g1.instanceId)!.statuses.shield = true;
+      applyAction(match, "p1", { type: "pass" });
 
       // 3 dmg hit from archmage-troll blocked completely
       applyAction(match, "p2", { type: "use_leader", target: { kind: "unit", instanceId: g1.instanceId } });
@@ -730,8 +743,13 @@ end
     it("F13-T2-2: shield blocks a bleeding tick at turn start and decrements bleeding cleanly", async () => {
       const match = await createPresetMatch({ seed: "shield-vs-bleed", firstPlayer: "p1", skipMulligan: true });
       const giga = spawnCard(match, { side: "p1", cardId: "starter-chaos:gigachad", zone: "board", row: "melee" });
-      const knight = spawnCard(match, { side: "p1", cardId: "starter-chaos:shield-knight", zone: "hand" });
-      applyAction(match, "p1", { type: "play_card", cardInstanceId: knight.instanceId, row: "melee", target: { kind: "unit", instanceId: giga.instanceId } });
+      match.sides.p1.rows.melee.find((c) => c.instanceId === giga.instanceId)!.statuses.shield = true;
+      const filler = spawnCard(match, { side: "p1", cardId: "starter-chaos:keyboard-warrior", zone: "hand" });
+      applyAction(match, "p1", {
+        type: "play_card",
+        cardInstanceId: filler.instanceId,
+        row: "ranged",
+      });
       applyAction(match, "p1", { type: "end_turn" });
 
       const vamp = spawnCard(match, { side: "p2", cardId: "starter-chaos:vampire-lord", zone: "hand" });
@@ -782,8 +800,8 @@ end
 
       const doomed = spawnCard(match, { side: "p1", cardId: "doomed-mid-pack:doomed-agent", zone: "board", row: "melee" }); // 4 pow
       applyAction(match, "p1", { type: "pass" });
-      const sniper = spawnCard(match, { side: "p2", cardId: "starter-chaos:trench-sniper", zone: "hand" });
-      applyAction(match, "p2", { type: "play_card", cardInstanceId: sniper.instanceId, row: "ranged", target: { kind: "unit", instanceId: doomed.instanceId } });
+      const sniper = spawnCard(match, { side: "p2", cardId: "starter-chaos:cancel-culture", zone: "hand" });
+      applyAction(match, "p2", { type: "play_card", cardInstanceId: sniper.instanceId, target: { kind: "unit", instanceId: doomed.instanceId } });
       const killRes = applyAction(match, "p2", { type: "use_leader", target: { kind: "unit", instanceId: doomed.instanceId } });
 
       expect(killRes.events.some((e) => e.type === "card_banished" && e.payload.instanceId === doomed.instanceId)).toBe(true);
@@ -1154,7 +1172,7 @@ end
       applyAction(match, "p1", { type: "play_card", cardInstanceId: harry.instanceId, row: "ranged" });
       applyAction(match, "p1", { type: "end_turn" });
 
-      const sniper = spawnCard(match, { side: "p2", cardId: "starter-chaos:trench-sniper", zone: "hand" });
+      const sniper = spawnCard(match, { side: "p2", cardId: "starter-chaos:vampire-lord", zone: "hand" });
       const cancel = spawnCard(match, { side: "p2", cardId: "starter-chaos:cancel-culture", zone: "hand" });
 
       const p2Actions = getLegalActions(match, "p2");
@@ -1245,7 +1263,7 @@ end
 
     it("F16-T2-4: targeted unit with 0 valid targets deploys cleanly with requiresTarget: false", async () => {
       const match = await createPresetMatch({ seed: "zero-target-unit", firstPlayer: "p1", skipMulligan: true });
-      const sniper = spawnCard(match, { side: "p1", cardId: "starter-chaos:trench-sniper", zone: "hand" });
+      const sniper = spawnCard(match, { side: "p1", cardId: "starter-chaos:vampire-lord", zone: "hand" });
       const medic = spawnCard(match, { side: "p1", cardId: "starter-chaos:field-medic", zone: "hand" });
 
       const actions = getLegalActions(match, "p1");
@@ -1258,7 +1276,7 @@ end
         expect(sniperAct.requiresTarget).toBe(false);
         expect(sniperAct.validTargets).toEqual([]);
         const res = applyAction(match, "p1", legalActionToInput(sniperAct));
-        expect(res.observation.p1.rows.ranged.some((c) => c.instanceId === sniper.instanceId)).toBe(true);
+        expect(res.observation.p1.rows.melee.some((c) => c.instanceId === sniper.instanceId)).toBe(true);
       }
     });
 
@@ -1308,28 +1326,21 @@ end
     it("F17-T2-3: damage blocked by shield or absorbed by armor contributes 0 to damageDealt", async () => {
       const match = await createPresetMatch({ seed: "telem-shield-armor", firstPlayer: "p1", skipMulligan: true });
       const guard = spawnCard(match, { side: "p1", cardId: "starter-chaos:red-guard", zone: "board", row: "melee" }); // 1 armor
-      const knight = spawnCard(match, { side: "p1", cardId: "starter-chaos:shield-knight", zone: "hand" }); // grants shield
-      applyAction(match, "p1", {
-        type: "play_card",
-        cardInstanceId: knight.instanceId,
-        row: "melee",
-        target: { kind: "unit", instanceId: guard.instanceId },
-      });
-      applyAction(match, "p1", { type: "end_turn" });
+      match.sides.p1.rows.melee.find((c) => c.instanceId === guard.instanceId)!.statuses.shield = true;
+      applyAction(match, "p1", { type: "pass" });
 
       // Hit 1: shield blocks archmage-troll (3 dmg) -> 0 damageDealt
       applyAction(match, "p2", { type: "use_leader", target: { kind: "unit", instanceId: guard.instanceId } });
       expect(extractMatchTelemetry(match).players.p2.damageDealt).toBe(0);
 
-      // Hit 2: 1 dmg from toxic-streamer / sniper: spawn 2 dmg sniper vs 1 armor -> 1 HP damageDealt
-      const sniper = spawnCard(match, { side: "p2", cardId: "starter-chaos:trench-sniper", zone: "hand" });
+      // Hit 2: cancel-culture 3 dmg vs 1 armor -> 2 HP damageDealt
+      const sniper = spawnCard(match, { side: "p2", cardId: "starter-chaos:cancel-culture", zone: "hand" });
       applyAction(match, "p2", {
         type: "play_card",
         cardInstanceId: sniper.instanceId,
-        row: "ranged",
         target: { kind: "unit", instanceId: guard.instanceId },
       });
-      expect(extractMatchTelemetry(match).players.p2.damageDealt).toBe(1);
+      expect(extractMatchTelemetry(match).players.p2.damageDealt).toBe(2);
     });
 
     it("F17-T2-4: extractMatchTelemetry(session) reports 'active' mid-match, 'finished' at end, and schema validates 'aborted'", async () => {

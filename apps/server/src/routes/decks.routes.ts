@@ -59,6 +59,8 @@ export function registerDecksRoutes(
           totalCards: res.validation.totalCards,
           totalProvision: res.validation.totalProvision,
           provisionBudget: res.validation.provisionBudget,
+          skilledUnits: res.validation.skilledUnits,
+          skilledLimit: res.validation.skilledLimit,
         });
       }
 
@@ -109,6 +111,8 @@ export function registerDecksRoutes(
             totalCards: res.validation.totalCards,
             totalProvision: res.validation.totalProvision,
             provisionBudget: res.validation.provisionBudget,
+            skilledUnits: res.validation.skilledUnits,
+            skilledLimit: res.validation.skilledLimit,
           });
         }
         return reply.code(res.status).send({
