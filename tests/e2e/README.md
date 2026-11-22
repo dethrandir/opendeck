@@ -25,7 +25,7 @@ Run from the repository root (`/home/efe/Documents/opendeck`):
   pnpm exec vitest run --config tests/e2e/vitest.config.ts tests/e2e/tier3
   pnpm exec vitest run --config tests/e2e/vitest.config.ts tests/e2e/tier4
   ```
-- **Run the playable browser PvP acceptance test and documented-startup suite (builds server + web first)**:
+- **Run the web acceptance suites and documented-startup suite (builds shared + server + web first)**:
   ```bash
   pnpm test:e2e:web
   ```
@@ -35,9 +35,15 @@ Run from the repository root (`/home/efe/Documents/opendeck`):
   pnpm --filter @opendeck/web build
   pnpm exec vitest run --config tests/e2e/vitest.config.ts \
     tests/e2e/tier4/web-playable.tier4.test.ts \
+    tests/e2e/tier4/web-sandbox.tier4.test.ts \
     tests/e2e/tier4/documented-startup.tier4.test.ts
   ```
   `documented-startup` runs the real `pnpm dev` command and the production start command with repo-root paths, checks both preset decks through the Vite proxy/served SPA, and verifies production refuses placeholder secrets.
+- **Run the solo sandbox browser acceptance test alone**:
+  ```bash
+  pnpm exec vitest run --config tests/e2e/vitest.config.ts tests/e2e/tier4/web-sandbox.tier4.test.ts
+  ```
+  It signs in through the real UI, starts a sandbox for both seats, spawns Lua cards, reads logs and errors, checks owner/auth/admin refusals, exercises the bot and mulligan, performs an admin pack hot reload, and recovers from a server restart.
 - **Run Phase 1 subset (Features #1–#17)**:
   ```bash
   pnpm exec vitest run --config tests/e2e/vitest.config.ts \

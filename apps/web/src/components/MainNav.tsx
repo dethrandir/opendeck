@@ -1,6 +1,6 @@
-import { BarChart3, Layers3, Swords } from "lucide-react";
+import { BarChart3, FlaskConical, Layers3, Swords } from "lucide-react";
 
-export type MainView = "play" | "decks" | "profile";
+export type MainView = "play" | "decks" | "profile" | "sandbox";
 
 const items: Array<{
   id: MainView;
@@ -9,6 +9,7 @@ const items: Array<{
 }> = [
   { id: "play", label: "Play", icon: Swords },
   { id: "decks", label: "Decks", icon: Layers3 },
+  { id: "sandbox", label: "Sandbox", icon: FlaskConical },
   { id: "profile", label: "Profile", icon: BarChart3 },
 ];
 

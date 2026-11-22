@@ -65,6 +65,15 @@ Uses Node's native `node:sqlite` (`DatabaseSync`) with WAL mode, versioned SQL m
 - `POST /api/v1/matches/:id/action` — Submit a legal action via REST (great for turn-based LLM scripts!).
 - `GET /api/v1/users/me/stats` — Full User Panel stats (aggregates, top cards, rivalries, match history).
 - `POST /api/v1/api-keys` — Generate personal Bot/LLM API keys.
+- `POST /api/v1/sandbox/matches` — Create a solo sandbox (`control_both` or `vs_bot`) for the signed-in owner.
+- `GET /api/v1/sandbox/matches/:id` — Owner-only `MatchObservation`s for P1, P2 and spectator, plus Lua logs.
+- `POST /api/v1/sandbox/matches/:id/action` — Submit `{ side, action }`; the engine still validates the action against that side.
+- `POST /api/v1/sandbox/matches/:id/spawn` — Spawn a loaded non-leader card into a hand or board row for either side.
+- `POST /api/v1/sandbox/matches/:id/reset` — Dispose the prior Lua sandbox and deal a fresh table.
+- `GET /api/v1/sandbox/matches/:id/logs` — Fetch `ctx:log` and contained Lua error entries, owner only.
+- `POST /api/v1/admin/packs/reload` — Administrator-only process-wide `/packs` hot reload. The sandbox panel exposes it only to admins; a non-admin receives `403`.
+
+Sandbox sessions live in server memory, not SQLite. They are keyed to `ownerUserId`, so the state/action/spawn/reset/log routes return `401` without a session and `403` for another user. The sandbox is REST-only; it does not touch rooms, WebSocket seats, match history or stats. See the solo sandbox section in `README.md` for the player flow.
 
 ### WebSocket Protocol (`/ws`, Standard RFC 6455 JSON Frames)
 Client -> Server:

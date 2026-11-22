@@ -10,6 +10,7 @@ Private, moddable **Modern Gwent-inspired** 1v1 strategy card game with **JSON +
 - **Stats & Meta-Game Ready:** Full user stats panel from Day 1, plus schema hooks ready for future crate opening, currencies, and cosmetics.
 - **Playable browser table:** React/Vite sign-in, lobby, preset and custom decks, deck builder, profile stats, real two-player board, mulligan, drag/tap targeting, rarity frames, Three.js table effects, audio with mute, emotes and animated log.
 - **Live spectator seats:** signed-in friends can watch from the lobby live-table list or with a room code. The spectator HUD is read-only, keeps both hands private, follows the live board and battle log, supports reactions and mute, survives refresh and exits without touching readiness or an active match.
+- **Solo sandbox:** a private, authenticated workbench for both seats or the built-in bot. Spawn any loaded non-leader card into a hand or row, drive every enumerated legal action, follow the live Lua `ctx:log` and isolated errors, reset a table and hot-reload `/packs` as an administrator.
 - **Presentation settings:** persisted **Sound** and **Particles & motion** switches on the table; low effects keeps all four static rarity frames, and reduced motion is followed automatically.
 
 ## Documentation
@@ -83,10 +84,10 @@ Production mode refuses to boot with the example placeholder `SESSION_SECRET` or
 pnpm test             # shared, engine, server and web unit tests
 pnpm typecheck        # every workspace package
 pnpm build            # every package, including the Vite production bundle
-pnpm test:e2e:web     # browser PvP + real documented dev/production startup
+pnpm test:e2e:web     # browser PvP, sandbox, gallery + documented dev/production startup
 ```
 
-The browser acceptance test (`tests/e2e/tier4/web-playable.tier4.test.ts`) creates two independent authenticated players and a third independent spectator with **both preset decks**, exercises pending registration, invite registration, login, lobby, ready → spectator joins/leaves → opponent ready, rejoin, mulligan, legal card/row/target play, a state-compared mid-match reload, a full best-of-three match, finished-state reload and rematch. The spectator path covers the lobby live-table entry, a read-only waiting room, hidden hands, no player action controls, live board/log, reactions and mute, spectator-role refresh, exit without touching the active match, and a refused active-player leave that preserves recovery. `tests/e2e/tier4/web-effects.tier4.test.ts` verifies persisted sound/low-effects settings, all four static rarity frames with particles off, real pointer drag-and-drop and tap targeting, card flight, effect cues, emotes, narrow landscape layout, reduced motion, graceful WebGL absence and graceful audio absence. `tests/e2e/tier4/web-kitchen-sink.tier4.test.ts` runs the development gallery with the backend unreachable, replays every rarity/combat/flight/emote/sound control, checks the reduced-motion preview and independent mutes, compares four static frames at low effects, and asserts the gallery code and route are absent from the production bundle and preview server. `tests/e2e/tier4/documented-startup.tier4.test.ts` runs the documented `pnpm dev` and production commands and checks the root paths, proxy, both presets, protected assets, SPA serving and production secret fail-fast.
+The browser acceptance test (`tests/e2e/tier4/web-playable.tier4.test.ts`) creates two independent authenticated players and a third independent spectator with **both preset decks**, exercises pending registration, invite registration, login, lobby, ready → spectator joins/leaves → opponent ready, rejoin, mulligan, legal card/row/target play, a state-compared mid-match reload, a full best-of-three match, finished-state reload and rematch. The spectator path covers the lobby live-table entry, a read-only waiting room, hidden hands, no player action controls, live board/log, reactions and mute, spectator-role refresh, exit without touching the active match, and a refused active-player leave that preserves recovery. `tests/e2e/tier4/web-effects.tier4.test.ts` verifies persisted sound/low-effects settings, all four static rarity frames with particles off, real pointer drag-and-drop and tap targeting, card flight, effect cues, emotes, narrow landscape layout, reduced motion, graceful WebGL absence and graceful audio absence. `tests/e2e/tier4/web-kitchen-sink.tier4.test.ts` runs the development gallery with the backend unreachable, replays every rarity/combat/flight/emote/sound control, checks the reduced-motion preview and independent mutes, compares four static frames at low effects, and asserts the gallery code and route are absent from the production bundle and preview server. `tests/e2e/tier4/web-sandbox.tier4.test.ts` drives the authenticated solo sandbox through both seats, spawned Lua cards, live logs and an isolated script error, admin-only pack reload, ownership/auth refusals, bot mode, mulligan and restart recovery. `tests/e2e/tier4/documented-startup.tier4.test.ts` runs the documented `pnpm dev` and production commands and checks the root paths, proxy, both presets, protected assets, SPA serving and production secret fail-fast.
 
 ## Table presentation
 
@@ -113,9 +114,25 @@ The page uses the real card, board, targeting, battle-log, emote, settings and e
 
 The eleven allowlisted portraits and emotes are explicit Vite imports from the checked-in starter pack (`src/dev/gallery-assets.ts`), so the page still renders when the game backend is stopped and the normal client keeps using authenticated `/api/v1/assets`. There is no filesystem-serving middleware or API shadow. `tests/e2e/tier4/web-kitchen-sink.tier4.test.ts` loads it against a dead backend, checks the allowlisted art actually decodes, replays a legendary entrance twice, exercises every control including row targeting, compares the four static frames at low effects, and checks the production bundle and preview route.
 
+## Solo sandbox
+
+Signed-in players open **Sandbox** from the main navigation. A sandbox is a REST-only solo table:
+
+- **Control both seats** or give P2 to the existing built-in bot. The panel follows the active seat, and every seat switch exposes that seat's own hand.
+- **Start and reset** with either preset or custom deck, an optional deterministic seed, and an optional mulligan. A reset disposes the old Lua sandbox before dealing the new table.
+- **Drive legal actions** from the real `legalActions` list: play cards by row/target, activate orders and leaders, mulligan, pass and end turns. Illegal or stale actions are rejected by the server, not guessed by the client.
+- **Spawn cards** into either side's hand or board from the currently loaded non-leader card catalog, including cards outside the selected decks.
+- **Read the Lua console** with `ctx:log` output and contained `lua_error` entries, filtered by level. It refreshes after every action and polls while the match is open.
+- **Hot-reload `/packs`** from the panel when signed in as an administrator. Results show the loaded card/preset counts and per-pack load errors. Existing sessions keep their compiled Lua registry until **Reset match**, and the reload is refused for non-administrators because it swaps content for every live table.
+
+Sandbox sessions are held in server memory and are keyed to their owner. A refresh restores the remembered session; an API restart or disposed session shows a clean recovery notice instead of a stale board. Only the owner can read or act in a sandbox, and the reload button is paired with the server's existing admin-only guard.
+
+`tests/e2e/tier4/web-sandbox.tier4.test.ts` drives a real authenticated browser through both seats, card spawning, Lua logs, an isolated Lua runtime error, an admin pack reload, a non-admin refusal, cross-owner/unauth API refusals, the bot mode, a real mulligan, and recovery after an API restart.
+
 ## Current limitations
 
-- The browser slice uses the starter pack's two preset decks plus player-created decks; sandbox and bot tooling remain later milestones.
+- The browser slice uses the starter pack's two preset decks plus player-created decks. The strategic lookahead PvE opponent and external bot SDK remain later milestones; the sandbox exposes the existing heuristic bot as its fallback opponent.
+- Pack hot reload is administrator-only in the sandbox panel because it is a process-wide registry change. A non-admin sees the locked state and can ask an administrator to reload.
 - Admin invite creation and account approval are API-only.
 - Explicitly leaving a waiting or finished room frees the server seat and clears readiness. There is no concede flow for an **active** match: **Leave table** is refused, and the client keeps the room code and board for recovery. A spectator can leave an active match at any time without touching it.
 - The starter pack ships no card voice or emote audio clips. The client therefore synthesizes every table SFX locally; Howler plays pack-provided clips as soon as a pack supplies `sfxPlay`/`sfxActive`/`sfxDestroy` or an emote `sfx`.

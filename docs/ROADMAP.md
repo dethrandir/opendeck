@@ -2,7 +2,7 @@
 
 We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting sandbox, API protocol, and auth/stats services.
 
-**Current milestone: playable browser PvP.** Use the existing server and engine to take two players from sign-in through a completed match. Then finish deck building, player panels, audiovisual polish, sandbox and deployment. External bot tooling follows the player experience.
+**Current milestone: playable browser PvP and solo sandbox.** Use the existing server and engine to take two players from sign-in through a completed match, and give authenticated players a private sandbox for both seats or the built-in bot. Then finish deck building, player panels, deployment and the strategic PvE opponent. External bot tooling follows the player experience.
 
 **Verified 2026-11-22 — Task 1 browser slice:** `@opendeck/web` now provides cookie-authenticated sign-in, invite/pending registration, lobby, preset decks, create/join/ready, a responsive two-player board with mulligan, legal row/target actions, pass, rounds, results and refresh recovery. `pnpm test:e2e:web` drives two independent browser players through a real match and a mid-match reload. Details and limitations are in `README.md` and `.superpowers/sdd/2026-11-22-playable-game/task-1-report.md`.
 
@@ -11,6 +11,8 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 **Verified at `9fe4b69` — spectator mode:** `pnpm test:e2e:web` drives two players and an independent spectator through the live lobby, a read-only match with both hands hidden, refresh and exit without changing player readiness. Active players retain their recovery information if leaving is refused.
 
 **Verified 2026-11-22 — Task 2 development kitchen sink:** `http://localhost:5173/dev/kitchen-sink` is mounted only by the Vite dev server. It renders the real board/card, targeting, battle-log, emote, settings and table-effect components from deterministic local fixtures with no sign-in, room, socket or API backend. Gallery portraits/emotes are explicit allowlisted Vite imports, not an asset-API shadow. Designers can replay all four rarity entrances, card flight, damage/shield, sound and emotes, and compare the reduced-motion preview and independent sound/emote mutes. The production bundle and preview route contain no gallery code or route. `tests/e2e/tier4/web-kitchen-sink.tier4.test.ts` verifies the disconnected flow, decoded offline art, two legendary replays, row targeting, four distinct static frames at low effects, and production absence. Details are in `.superpowers/sdd/2026-11-22-playable-game/task-2-gallery-report.md`.
+
+**Verified 2026-11-22 — Task 3 solo sandbox:** the main navigation now opens an authenticated REST-only sandbox. A player can start and reset a match with either preset or custom decks, an optional seed and optional mulligan; control both seats or the existing heuristic bot; spawn any loaded card into a hand or row; drive every enumerated legal action through the real board; and read live `ctx:log` output plus contained Lua errors. Sessions survive refresh, show a clean recovery notice after an API restart, and are refused to non-owners. Administrators can hot-reload `/packs` from the panel and see per-pack load errors; non-admins see the locked state and the server still refuses the global reload. `tests/e2e/tier4/web-sandbox.tier4.test.ts` verifies the real browser flow, bot mode, mulligan, spawning, logs/errors, admin reload and auth/ownership refusals. Details are in `.superpowers/sdd/2026-11-22-playable-game/task-3-sandbox-report.md`.
 
 ## Faz 0 — Repo Foundation, Docs & Starter Content Pack
 - [x] Game Design, Content Pack Spec, Architecture & API docs
@@ -47,7 +49,7 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 ## Faz 3 — Web Frontend, Gwent Board, Three.js VFX, Audio & User Panel
 - [x] Development-only kitchen sink: inspect real UI components and replay rarity, targeting, motion and audio effects without setting up a match
 - [x] Auth screen (Login / Invite Registration / Pending Approval notice)
-- [ ] Navigation shell (Lobby, Deck Builder, Profile & Stats Panel, Sandbox, Admin Panel, API Keys)
+- [ ] Navigation shell (Lobby, Deck Builder, Profile & Stats Panel, Sandbox, Admin Panel, API Keys) — Play, Decks, Sandbox and Profile are in place; Admin and API Keys remain
 - [x] Modern Gwent Match Board (PC + Landscape mobile layout, 3D tilt/foil cards, drag-and-drop & tap targeting, Framer Motion card flight)
 - [x] Three.js transparent WebGL VFX & ambient table layer (toggleable for low-end devices)
 - [x] Four distinct rarity frames and glint/particle treatments, with readable static variants for reduced motion
@@ -60,6 +62,7 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 
 ## Faz 4 — Solo Sandbox, Bot/LLM SDK & Docker Deployment
 - [ ] Built-in strategic PvE opponent: score legal moves with bounded lookahead, balancing round wins against card advantage using player-visible information
-- [ ] Solo Sandbox UI (control both sides or play vs Bot, card spawner, live Lua log console, `/packs` hot-reload)
+- [x] Solo Sandbox UI (control both sides or play vs Bot, card spawner, live Lua log console, `/packs` hot-reload)
+  - [x] REST-only authenticated panel, refresh recovery, both seats or heuristic bot, legal actions, card spawner, Lua log/error console, reset and administrator-only pack hot reload
 - [ ] `packages/sdk`: TypeScript Bot SDK + Python Heuristic Bot & Python LLM Agent example
 - [ ] `Dockerfile`, `docker-compose.yml`, and Subdomain Reverse Proxy / Cloudflare Tunnel guide

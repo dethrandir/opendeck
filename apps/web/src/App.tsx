@@ -9,6 +9,7 @@ import { MainNav, type MainView } from "./components/MainNav.js";
 import { MatchBoard } from "./components/MatchBoard.js";
 import { ProfileScreen } from "./components/ProfileScreen.js";
 import { RoomScreen } from "./components/RoomScreen.js";
+import { SandboxScreen } from "./sandbox/SandboxScreen.js";
 import { AppHeader, BootScreen, ConnectionPill, NoticeToast } from "./components/Shell.js";
 import {
   applyPresentationDocumentState,
@@ -116,6 +117,8 @@ export function App() {
         />
       ) : view === "profile" ? (
         <ProfileScreen nav={nav} />
+      ) : view === "sandbox" ? (
+        <SandboxScreen nav={nav} />
       ) : (
         <LobbyScreen nav={nav} />
       );
