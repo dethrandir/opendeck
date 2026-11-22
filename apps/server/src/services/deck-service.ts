@@ -32,6 +32,37 @@ export class DeckService {
     return custom;
   }
 
+  isPresetDeck(deckId: string): boolean {
+    return this.packService.getRegistry().decks.has(deckId);
+  }
+
+  /**
+   * Match/sandbox start uses the same deck rules as create/update and the
+   * builder. Presets are validated without ownership checks; a custom deck is
+   * checked against its owner's collection when ownership is enforced.
+   */
+  validateForPlay(
+    deck: DeckDefinition,
+    ownerUserId?: string,
+  ): DeckValidationResult {
+    if (this.isPresetDeck(deck.id) || !ownerUserId) {
+      return validateDeck(deck, this.packService.getRegistry());
+    }
+    return this.validateForUser(deck, ownerUserId);
+  }
+
+  describePlayabilityFailure(
+    deck: DeckDefinition,
+    validation: DeckValidationResult,
+  ): string {
+    const counters = `${validation.skilledUnits}/${validation.skilledLimit} skilled units`;
+    const details = validation.errors.map((error) => error.message).join("; ");
+    if (this.isPresetDeck(deck.id)) {
+      return `Preset deck "${deck.name}" is no longer legal (${counters}). Fix or repair the pack preset, then ready again: ${details}`;
+    }
+    return `Deck "${deck.name}" is not playable (${counters}). Edit it in the Deck Builder to repair these rules, then ready again: ${details}`;
+  }
+
   getDefaultPresetDeckId(): string | null {
     const first = this.packService.getRegistry().decks.keys().next();
     return first.done ? null : first.value;

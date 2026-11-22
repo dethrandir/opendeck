@@ -397,6 +397,7 @@ describe("validateDeckDraft", () => {
       expect.arrayContaining(["UNKNOWN_CARD", "MIN_CARDS"]),
     );
     expect(result.summary.totalCards).toBe(14);
+    expect(result.summary.skilledLimit).toBe(5);
   });
 
   it("emits one unknown-card error per id, not per copy", () => {

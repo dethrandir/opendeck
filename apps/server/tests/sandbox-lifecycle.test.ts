@@ -77,6 +77,16 @@ const packService = {
 
 const deckService = {
   findUsableDeck: () => deck,
+  validateForPlay: () => ({
+    valid: true,
+    totalCards: deck.cardIds.length,
+    totalProvision: 0,
+    provisionBudget: 165,
+    skilledUnits: 0,
+    skilledLimit: 6,
+    errors: [],
+  }),
+  describePlayabilityFailure: () => "Invalid deck",
 } as unknown as DeckService;
 
 function makeService(

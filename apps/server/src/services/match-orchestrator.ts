@@ -11,6 +11,7 @@ import {
 } from "@opendeck/engine";
 import type {
   BotDifficulty,
+  DeckDefinition,
   MatchActionInput,
   MatchEvent,
   MatchObservation,
@@ -500,6 +501,7 @@ export class MatchOrchestrator {
     if (!deck) {
       throw new OrchestratorError(404, "DECK_NOT_FOUND", "Deck not found");
     }
+    this.requirePlayableDeck(deck, conn.user.id);
 
     if (room.p1?.userId === conn.user.id) {
       room.p1.deckId = deck.id;
@@ -557,6 +559,16 @@ export class MatchOrchestrator {
         "DECK_REQUIRED",
         "Select a valid deck before readying up",
       );
+    }
+    if (ready && participant.deckId) {
+      const deck = this.deckService.findUsableDeck(
+        participant.deckId,
+        conn.user.id,
+      );
+      if (!deck) {
+        throw new OrchestratorError(404, "DECK_NOT_FOUND", "Deck not found");
+      }
+      this.requirePlayableDeck(deck, conn.user.id);
     }
 
     participant.ready = ready;
@@ -682,6 +694,21 @@ export class MatchOrchestrator {
       }
     }
   }
+  private requirePlayableDeck(
+    deck: DeckDefinition,
+    ownerUserId?: string,
+  ): DeckDefinition {
+    const validation = this.deckService.validateForPlay(deck, ownerUserId);
+    if (!validation.valid) {
+      throw new OrchestratorError(
+        400,
+        "INVALID_DECK",
+        this.deckService.describePlayabilityFailure(deck, validation),
+      );
+    }
+    return deck;
+  }
+
   private async startMatchForRoom(entry: InternalRoom): Promise<void> {
     const room = entry.state;
     if (entry.starting || room.status !== "waiting") return;
@@ -699,6 +726,11 @@ export class MatchOrchestrator {
       if (!p1Deck || !p2Deck) {
         throw new OrchestratorError(400, "INVALID_DECK", "Player deck missing");
       }
+      this.requirePlayableDeck(p1Deck, room.p1.userId);
+      this.requirePlayableDeck(
+        p2Deck,
+        room.p2.isBot ? undefined : room.p2.userId,
+      );
 
       const matchId = crypto.randomUUID();
       const seed = crypto.randomBytes(16).toString("hex");

@@ -64,22 +64,9 @@ export function validateDeck(
 
   const provisionBudget = baseProvision + provisionBonus;
 
-  if (deck.cardIds.length < minCards) {
-    errors.push({
-      code: "MIN_CARDS",
-      message: `Deck requires at least ${minCards} cards (got ${deck.cardIds.length})`,
-    });
-  }
-
-  if (maxCards !== undefined && deck.cardIds.length > maxCards) {
-    errors.push({
-      code: "MAX_CARDS",
-      message: `Deck cannot exceed ${maxCards} cards (got ${deck.cardIds.length})`,
-    });
-  }
-
   let totalProvision = 0;
   let skilledUnits = 0;
+  let slotCount = 0;
   const counts = new Map<string, number>();
 
   for (const cardId of deck.cardIds) {
@@ -102,6 +89,7 @@ export function validateDeck(
       continue;
     }
 
+    slotCount += 1;
     totalProvision += card.provision;
     if (card.type === "unit" && card.ability !== undefined) {
       skilledUnits += 1;
@@ -109,7 +97,21 @@ export function validateDeck(
     counts.set(cardId, (counts.get(cardId) ?? 0) + 1);
   }
 
-  const skilledLimit = skilledUnitLimit(deck.cardIds.length);
+  if (slotCount < minCards) {
+    errors.push({
+      code: "MIN_CARDS",
+      message: `Deck requires at least ${minCards} cards (got ${slotCount})`,
+    });
+  }
+
+  if (maxCards !== undefined && slotCount > maxCards) {
+    errors.push({
+      code: "MAX_CARDS",
+      message: `Deck cannot exceed ${maxCards} cards (got ${slotCount})`,
+    });
+  }
+
+  const skilledLimit = skilledUnitLimit(slotCount);
   if (skilledUnits > skilledLimit) {
     errors.push({
       code: "SKILL_LIMIT_EXCEEDED",
@@ -152,7 +154,7 @@ export function validateDeck(
 
   return {
     valid: errors.length === 0,
-    totalCards: deck.cardIds.length,
+    totalCards: slotCount,
     totalProvision,
     provisionBudget,
     skilledUnits,

@@ -817,7 +817,7 @@ export function DeckBuilder({
                     {previewCard.ability?.name ?? "Strength only"}
                   </strong>
                   {previewCard.ability?.description ??
-                    "No ability. This unit contributes its printed power and keywords only."}
+                    "No ability. This unit contributes its printed power only."}
                 </p>
                 {previewCard.quote ? (
                   <blockquote>{previewCard.quote}</blockquote>

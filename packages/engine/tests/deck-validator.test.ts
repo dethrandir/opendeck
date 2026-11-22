@@ -162,6 +162,42 @@ describe("DeckValidator", () => {
     ).toBe(true);
   });
 
+  it("counts malformed entries out of N so engine and builder report the same limit", () => {
+    const result = validateDeck(
+      {
+        leaderCardId: "starter-chaos:iron-marshal",
+        cardIds: [
+          "starter-chaos:stalin",
+          "starter-chaos:napoleon",
+          "starter-chaos:julius-caesar",
+          "starter-chaos:gigachad",
+          "starter-chaos:gandalf",
+          "starter-chaos:harry-potter",
+          "starter-chaos:red-guard",
+          "starter-chaos:red-guard",
+          "starter-chaos:shield-knight",
+          "starter-chaos:shield-knight",
+          "starter-chaos:trench-sniper",
+          "starter-chaos:trench-sniper",
+          "starter-chaos:keyboard-warrior",
+          "starter-chaos:keyboard-warrior",
+          "starter-chaos:missing-card",
+        ],
+      },
+      registry,
+    );
+    expect(result.totalCards).toBe(14);
+    expect(result.skilledUnits).toBe(6);
+    expect(result.skilledLimit).toBe(5);
+    expect(result.errors.map((error) => error.code)).toEqual(
+      expect.arrayContaining([
+        "UNKNOWN_CARD",
+        "MIN_CARDS",
+        "SKILL_LIMIT_EXCEEDED",
+      ]),
+    );
+  });
+
   it("counts each skilled copy, excludes the leader, and misses plain/special/artifact slots", () => {
     const copyDeck = validateDeck(
       {

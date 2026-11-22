@@ -37,7 +37,8 @@ export type DeckValidationErrorCode = z.infer<typeof DeckValidationErrorCodeSche
 
 /**
  * Skilled units may occupy at most 40% of deck slots, rounded down. Each copy
- * counts; the separately selected leader is not part of `totalCards`.
+ * counts; the separately selected leader is not a slot, and malformed entries
+ * (unknown cards or a leader smuggled into `cardIds`) are not slots either.
  */
 export function skilledUnitLimit(totalCards: number): number {
   return Math.floor((totalCards * 2) / 5);

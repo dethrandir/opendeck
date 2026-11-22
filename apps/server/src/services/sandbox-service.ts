@@ -402,6 +402,16 @@ export class SandboxService {
     if (!p1Deck || !p2Deck) {
       throw new OrchestratorError(404, "DECK_NOT_FOUND", "Sandbox deck not found");
     }
+    for (const deck of [p1Deck, p2Deck]) {
+      const validation = this.deckService.validateForPlay(deck, ownerUserId);
+      if (!validation.valid) {
+        throw new OrchestratorError(
+          400,
+          "INVALID_DECK",
+          this.deckService.describePlayabilityFailure(deck, validation),
+        );
+      }
+    }
 
     const resolvedSeed = seed ?? crypto.randomBytes(8).toString("hex");
     const session = await createMatch({
