@@ -26,7 +26,6 @@ import type {
   SandboxStateResponse,
   TargetSpec,
 } from "@opendeck/shared";
-import { ApiError } from "../api.js";
 import {
   findSelection,
   handCardFor,
@@ -41,6 +40,11 @@ import { AppHeader, BootScreen } from "../components/Shell.js";
 import { HandCard } from "../components/Card.js";
 import { BoardSide } from "../components/MatchBoard.js";
 import { sandboxApi, type SandboxReloadResponse } from "./api.js";
+import {
+  isForeignSandboxSession,
+  isMissingSandboxSession,
+  sandboxErrorMessage,
+} from "./errors.js";
 import "./sandbox.css";
 
 const SESSION_STORAGE_KEY_PREFIX = "opendeck.sandbox.session.v2.";
@@ -105,29 +109,6 @@ function clearStoredSession(userId: string): void {
   } catch {
     // Ignore storage failures.
   }
-}
-
-function errorMessage(err: unknown): string {
-  if (err instanceof ApiError) {
-    return err.code === "REQUEST_FAILED"
-      ? err.message
-      : `${err.message} (${err.code})`;
-  }
-  return err instanceof Error ? err.message : "The sandbox server did not answer.";
-}
-
-function isMissingSession(err: unknown): boolean {
-  return (
-    err instanceof ApiError &&
-    (err.status === 404 || err.code === "SANDBOX_NOT_FOUND")
-  );
-}
-
-function isForeignSession(err: unknown): boolean {
-  return (
-    err instanceof ApiError &&
-    (err.status === 403 || err.code === "FORBIDDEN")
-  );
 }
 
 function logTime(entry: SandboxLogEntry): string {
@@ -297,16 +278,6 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
   }, [spawnableCards]);
 
   useEffect(() => {
-    if (
-      session &&
-      spawnCatalogIds.length === 0 &&
-      loadedSpawnCatalogIds.length > 0
-    ) {
-      setSpawnCatalogIds(loadedSpawnCatalogIds);
-    }
-  }, [session, spawnCatalogIds.length, loadedSpawnCatalogIds]);
-
-  useEffect(() => {
     if (!userId) {
       setRecovering(false);
       return;
@@ -325,6 +296,7 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
         if (cancelled) return;
         stateVersionRef.current += 1;
         setSession(next);
+        setSpawnCatalogIds(next.spawnableCardIds);
         setMode(next.mode);
         setBotStrategy(next.botStrategy);
         setP1DeckId(stored.p1DeckId);
@@ -335,16 +307,16 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
       })
       .catch((err) => {
         if (cancelled) return;
-        if (isMissingSession(err) || isForeignSession(err)) {
+        if (isMissingSandboxSession(err) || isForeignSandboxSession(err)) {
           clearStoredSession(userId);
           setExpired(true);
           setError(
-            isForeignSession(err)
+            isForeignSandboxSession(err)
               ? "That sandbox belongs to another account. Start a new one below."
               : "The server no longer has that sandbox session. Start a new one below.",
           );
         } else {
-          setError(errorMessage(err));
+          setError(sandboxErrorMessage(err));
         }
       })
       .finally(() => {
@@ -375,13 +347,13 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
         })
         .catch((err) => {
           if (stateVersionRef.current !== version) return;
-          if (isMissingSession(err) || isForeignSession(err)) {
+          if (isMissingSandboxSession(err) || isForeignSandboxSession(err)) {
             stateVersionRef.current += 1;
             setSession(null);
             setExpired(true);
             if (userId) clearStoredSession(userId);
             setError(
-              isForeignSession(err)
+              isForeignSandboxSession(err)
                 ? "That sandbox belongs to another account. Start a new one below."
                 : "The server disposed this sandbox session. Start a new one below.",
             );
@@ -437,7 +409,7 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
         : null,
     );
     if (options.refreshSpawnCatalog) {
-      setSpawnCatalogIds(loadedSpawnCatalogIds);
+      setSpawnCatalogIds(next.spawnableCardIds);
     }
     if (userId) {
       writeStoredSession(userId, {
@@ -452,19 +424,19 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
   }
 
   function fail(err: unknown): void {
-    if (isMissingSession(err) || isForeignSession(err)) {
+    if (isMissingSandboxSession(err) || isForeignSandboxSession(err)) {
       stateVersionRef.current += 1;
       setSession(null);
       setExpired(true);
       if (userId) clearStoredSession(userId);
       setError(
-        isForeignSession(err)
+        isForeignSandboxSession(err)
           ? "That sandbox belongs to another account. Start a new one below."
           : "The server disposed this sandbox session. Start a new one below.",
       );
       return;
     }
-    setError(errorMessage(err));
+    setError(sandboxErrorMessage(err));
   }
 
   async function run(
@@ -540,8 +512,8 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
       try {
         await sandboxApi.dispose(closingId);
       } catch (err) {
-        if (!isMissingSession(err) && !isForeignSession(err)) {
-          disposeError = errorMessage(err);
+        if (!isMissingSandboxSession(err) && !isForeignSandboxSession(err)) {
+          disposeError = sandboxErrorMessage(err);
         }
       } finally {
         setBusy(null);
@@ -761,7 +733,7 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
         );
       }
     } catch (err) {
-      setReloadError(errorMessage(err));
+      setReloadError(sandboxErrorMessage(err));
     } finally {
       setReloadBusy(false);
     }

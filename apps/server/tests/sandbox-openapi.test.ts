@@ -33,6 +33,39 @@ describe("Features #28 & #29: Solo Sandbox API & OpenAPI 3.1 Docs", () => {
     const matchId = created.matchId;
     expect(created.mode).toBe("control_both");
     expect(created.observations.p1.phase).toBe("playing");
+    expect(created.spawnableCardIds).toContain("starter-chaos:shrek");
+    expect(created.spawnableCardIds).not.toContain("starter-chaos:iron-marshal");
+
+    // Non-session 404s keep the live table intact.
+    const unknownSpawn = await app.inject({
+      method: "POST",
+      url: `/api/v1/sandbox/matches/${matchId}/spawn`,
+      headers: { cookie: adminCookie },
+      payload: { side: "p1", cardId: "missing:card", zone: "hand" },
+    });
+    expect(unknownSpawn.statusCode).toBe(404);
+    expect(unknownSpawn.json().code).toBe("UNKNOWN_CARD");
+    const afterUnknownSpawn = await app.inject({
+      method: "GET",
+      url: `/api/v1/sandbox/matches/${matchId}`,
+      headers: { cookie: adminCookie },
+    });
+    expect(afterUnknownSpawn.statusCode).toBe(200);
+
+    const missingDeckReset = await app.inject({
+      method: "POST",
+      url: `/api/v1/sandbox/matches/${matchId}/reset`,
+      headers: { cookie: adminCookie },
+      payload: { p1DeckId: "missing:deck", skipMulligan: true },
+    });
+    expect(missingDeckReset.statusCode).toBe(404);
+    expect(missingDeckReset.json().code).toBe("DECK_NOT_FOUND");
+    const afterMissingDeck = await app.inject({
+      method: "GET",
+      url: `/api/v1/sandbox/matches/${matchId}`,
+      headers: { cookie: adminCookie },
+    });
+    expect(afterMissingDeck.statusCode).toBe(200);
 
     // Spawn a card onto board and hand
     const spawnBoard = await app.inject({

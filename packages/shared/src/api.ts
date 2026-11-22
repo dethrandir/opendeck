@@ -341,6 +341,7 @@ export const SandboxStateResponseSchema = z.object({
   matchId: z.string().min(1),
   mode: SandboxModeSchema,
   botStrategy: BotDifficultySchema.default("heuristic"),
+  spawnableCardIds: z.array(z.string().min(1)).default([]),
   observations: z.object({
     p1: MatchObservationSchema,
     p2: MatchObservationSchema,

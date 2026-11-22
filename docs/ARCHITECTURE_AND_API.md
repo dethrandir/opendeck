@@ -66,7 +66,7 @@ Uses Node's native `node:sqlite` (`DatabaseSync`) with WAL mode, versioned SQL m
 - `GET /api/v1/users/me/stats` — Full User Panel stats (aggregates, top cards, rivalries, match history).
 - `POST /api/v1/api-keys` — Generate personal Bot/LLM API keys.
 - `POST /api/v1/sandbox/matches` — Create a solo sandbox (`control_both` or `vs_bot`) for the signed-in owner. `botStrategy` accepts `strategic`, `heuristic` or `random` (default `heuristic`).
-- `GET /api/v1/sandbox/matches/:id` — Owner-only `MatchObservation`s for P1, P2 and spectator, plus Lua logs.
+- `GET /api/v1/sandbox/matches/:id` — Owner-only `MatchObservation`s for P1, P2 and spectator, Lua logs, and `spawnableCardIds` derived from the session's registry snapshot.
 - `POST /api/v1/sandbox/matches/:id/action` — Submit `{ side, action }`; the engine still validates the action against that side.
 - `POST /api/v1/sandbox/matches/:id/spawn` — Spawn a loaded non-leader card into a hand or board row for either side.
 - `POST /api/v1/sandbox/matches/:id/reset` — Build the replacement first, then dispose the prior Lua sandbox and deal a fresh table; an optional `botStrategy` changes the bot policy. A failed reset keeps the old table.
@@ -76,7 +76,7 @@ Uses Node's native `node:sqlite` (`DatabaseSync`) with WAL mode, versioned SQL m
 
 Sandbox sessions live in server memory, not SQLite. They are keyed to `ownerUserId`, so the state/action/spawn/reset/log/dispose routes return `401` without a session and `403` for another user. The sandbox is REST-only; it does not touch rooms, WebSocket seats, match history or stats.
 
-Lifecycle is bounded to 32 sessions with a 30-minute idle TTL. A background sweep and lazy pruning dispose abandoned sessions; capacity eviction removes the oldest idle session. Entries carry `inUse` while an action/reset runs, so active work is never pruned or evicted. Spawn validation uses the registry snapshot stored on the match session, so a process-wide pack reload cannot make new cards spawnable until the owner resets. The browser remembers sessions under a user-scoped `opendeck.sandbox.session.v2.<userId>` key. See the solo sandbox section in `README.md` for the player flow.
+Lifecycle is bounded to 32 sessions with a 30-minute idle TTL. A background sweep and lazy pruning dispose abandoned sessions; capacity eviction removes the oldest idle session. Entries carry `inUse` while an action/reset runs, so active work is never pruned or evicted. Spawn validation uses the registry snapshot stored on the match session, so a process-wide pack reload cannot make new cards spawnable until the owner resets. The browser remembers sessions under a user-scoped `opendeck.sandbox.session.v2.<userId>` key and uses `spawnableCardIds` for the spawner on create, reset and refresh, so recovery cannot fall back to a newer process catalog. See the solo sandbox section in `README.md` for the player flow.
 
 ### Built-in PvE policies
 

@@ -481,6 +481,80 @@ end
         20_000,
       );
 
+      // A failed reset (deleted custom deck) is not a disposed session: the
+      // server keeps the working table, and the client must keep its board and
+      // remembered id while showing the code.
+      const basePreset = decksRes.json!.presetDecks[0]!;
+      const customDeckRes = await playerClient.post<{ deck: DeckDefinition }>(
+        "/api/v1/decks",
+        {
+          name: "Ephemeral sandbox deck",
+          leaderCardId: basePreset.leaderCardId,
+          cardIds: basePreset.cardIds,
+        },
+      );
+      expect(customDeckRes.status, customDeckRes.text).toBe(201);
+      const customDeckId = customDeckRes.json!.deck.id;
+
+      await page.goto(server.baseUrl, {
+        waitUntilSelector: '[data-testid="lobby"]',
+      });
+      await openSandboxTab(page);
+      await page.waitForSelector('[data-testid="sandbox-board"]', 25_000);
+      await waitIdle(page);
+      await page.clickSelector('[data-testid="sandbox-new"]');
+      await page.waitForSelector('[data-testid="sandbox-start"]', 20_000);
+      await waitFor(
+        page,
+        `Array.from(document.querySelector('[data-testid="sandbox-p1-deck"]').options).some((option) => option.value === ${JSON.stringify(customDeckId)})`,
+        20_000,
+      );
+      await setSelect(page, "sandbox-p1-deck", customDeckId);
+      await setSelect(page, "sandbox-p2-deck", basePreset.id);
+      await page.clickSelector('[data-testid="sandbox-start"]');
+      await page.waitForSelector('[data-testid="sandbox-board"]', 25_000);
+      const failedResetStored = await page.evaluate<{ matchId: string } | null>(
+        `(() => {
+          const raw = localStorage.getItem(${JSON.stringify(playerStorageKey)});
+          return raw ? JSON.parse(raw) : null;
+        })()`,
+      );
+      expect(failedResetStored?.matchId).toMatch(/^sandbox_/);
+
+      const deleted = await playerClient.delete<{ ok: true }>(
+        `/api/v1/decks/${encodeURIComponent(customDeckId)}`,
+      );
+      expect(deleted.status, deleted.text).toBe(200);
+      await page.clickSelector('[data-testid="sandbox-reset"]');
+      await page.waitForSelector('[data-testid="sandbox-error"]', 20_000);
+      await waitIdle(page);
+      expect(await text(page, '[data-testid="sandbox-error"]')).toContain(
+        "DECK_NOT_FOUND",
+      );
+      expect(await count(page, '[data-testid="sandbox-board"]')).toBe(1);
+      expect(
+        await page.evaluate<string | null>(
+          `localStorage.getItem(${JSON.stringify(playerStorageKey)})`,
+        ),
+      ).not.toBeNull();
+      const stillHealthy = await sandboxState(
+        playerClient,
+        failedResetStored!.matchId,
+      );
+      expect(stillHealthy.status, stillHealthy.text).toBe(200);
+      await page.waitForSelector('[data-testid="sandbox-pass"]:not([disabled])');
+      await page.clickSelector('[data-testid="sandbox-pass"]');
+      await sleep(200);
+      await waitIdle(page);
+      const stillPlayable = await sandboxState(
+        playerClient,
+        failedResetStored!.matchId,
+      );
+      expect(stillPlayable.status, stillPlayable.text).toBe(200);
+      expect(stillPlayable.json!.observations.p1.activeSide).toBe("p2");
+      expect(await count(page, '[data-testid="sandbox-board"]')).toBe(1);
+      expect(await count(page, '[data-testid="sandbox-error"]')).toBe(0);
+
       // Restarting the API disposes in-memory sandboxes. Keep the old match id,
       // reload the SPA at the new origin, and verify a clean recovery error
       // instead of a stuck board.
@@ -489,7 +563,7 @@ end
       await page.goto(restartedUrl, { waitUntilSelector: '[data-testid="lobby"]' });
       await page.evaluate(
         `localStorage.setItem(${JSON.stringify(playerStorageKey)}, JSON.stringify({
-          matchId: ${JSON.stringify(botStored!.matchId)},
+          matchId: ${JSON.stringify(failedResetStored!.matchId)},
           mode: "control_both",
           botStrategy: "heuristic",
           p1DeckId: "starter-chaos:deck-historical",
@@ -582,6 +656,21 @@ end
           `Array.from(document.querySelector('[data-testid="sandbox-spawn-card"]').options).some((option) => option.value === "${BROKEN_CARD_ID}")`,
         ),
       ).toBe(false);
+
+      // Recovery after a refresh must use the session's catalog snapshot, not
+      // the process catalog that already contains the new pack.
+      await page.goto(server.baseUrl, {
+        waitUntilSelector: '[data-testid="lobby"]',
+      });
+      await openSandboxTab(page);
+      await page.waitForSelector('[data-testid="sandbox-board"]', 25_000);
+      await page.waitForSelector('[data-testid="sandbox-spawn-stale"]', 20_000);
+      expect(
+        await page.evaluate<boolean>(
+          `Array.from(document.querySelector('[data-testid="sandbox-spawn-card"]').options).some((option) => option.value === "${BROKEN_CARD_ID}")`,
+        ),
+      ).toBe(false);
+
       await page.waitForSelector('[data-testid="sandbox-reset"]:not([disabled])');
       await page.clickSelector('[data-testid="sandbox-reset"]');
       await sleep(400);

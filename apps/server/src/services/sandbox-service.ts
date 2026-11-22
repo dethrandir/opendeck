@@ -381,6 +381,9 @@ export class SandboxService {
       matchId: entry.matchId,
       mode: entry.mode,
       botStrategy: entry.botStrategy,
+      spawnableCardIds: Array.from(entry.session.registry.cards.values())
+        .filter((card) => card.type !== "leader")
+        .map((card) => card.id),
       observations: {
         p1: getObservation(entry.session, "p1"),
         p2: getObservation(entry.session, "p2"),
