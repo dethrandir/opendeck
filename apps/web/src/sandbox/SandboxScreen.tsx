@@ -1598,10 +1598,10 @@ function SandboxSetup({
                 setBotStrategy(event.target.value as BotDifficulty)
               }
             >
+              <option value="heuristic">Heuristic — recommended default</option>
               <option value="strategic">
-                Strategic — bounded public-information lookahead
+                Strategic — experimental lookahead
               </option>
-              <option value="heuristic">Heuristic — baseline fallback</option>
               <option value="random">Random — experimental baseline</option>
             </select>
           </label>

@@ -31,17 +31,42 @@ function toActionTarget(spec: TargetSpec | undefined): ActionTarget | undefined 
   };
 }
 
+export interface BotActionDecision {
+  action: MatchActionInput | null;
+  decision: StrategicDecision | null;
+  fallback: boolean;
+}
+
+export function chooseBotActionDetailed(
+  observation: MatchObservation,
+  botSide: PlayerSide,
+  difficulty: BotDifficulty = "heuristic",
+  budget?: StrategicSearchBudget,
+): BotActionDecision {
+  if (difficulty === "strategic") {
+    const decision = chooseBotDecision(observation, botSide, difficulty, budget);
+    if (decision) {
+      return { action: decision.action, decision, fallback: false };
+    }
+    return {
+      action: chooseBaselineAction(observation, botSide, "heuristic"),
+      decision: null,
+      fallback: true,
+    };
+  }
+  return {
+    action: chooseBaselineAction(observation, botSide, difficulty),
+    decision: null,
+    fallback: false,
+  };
+}
+
 export function chooseBotAction(
   observation: MatchObservation,
   botSide: PlayerSide,
   difficulty: BotDifficulty = "heuristic",
 ): MatchActionInput | null {
-  if (difficulty === "strategic") {
-    const decision = chooseBotDecision(observation, botSide, difficulty);
-    if (decision) return decision.action;
-    return chooseBaselineAction(observation, botSide, "heuristic");
-  }
-  return chooseBaselineAction(observation, botSide, difficulty);
+  return chooseBotActionDetailed(observation, botSide, difficulty).action;
 }
 
 /**

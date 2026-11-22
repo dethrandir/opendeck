@@ -6,6 +6,7 @@ import type {
   MatchObservation,
   ObservedHandCard,
   PlayerSide,
+  TargetingType,
   TargetSpec,
 } from "@opendeck/shared";
 
@@ -52,6 +53,7 @@ interface SimUnit {
   type: "unit" | "artifact";
   power: number;
   tags: string[];
+  targeting?: TargetingType;
 }
 
 interface SimRows {
@@ -76,6 +78,9 @@ interface SimPosition {
   me: SimSide;
   opp: SimSide;
   orderSpend: number;
+  leaderSpend: number;
+  cardPlayedThisTurn: boolean;
+  turnActionTaken: boolean;
 }
 
 interface SearchContext {
@@ -83,6 +88,8 @@ interface SearchContext {
   botSide: PlayerSide;
   oppSide: PlayerSide;
   ownHand: Map<string, ObservedHandCard>;
+  orderTargeting: Map<string, TargetingType>;
+  leaderTargeting: TargetingType;
   budget: StrategicSearchBudget;
   nodes: number;
 }
@@ -90,7 +97,7 @@ interface SearchContext {
 type AllowedActionType = LegalAction["type"];
 
 const TARGET_SAMPLE = 4;
-const BASELINE_PRIOR = 3;
+const PRIOR_SWITCH_MARGIN = 15;
 
 export function chooseStrategicAction(
   observation: MatchObservation,
@@ -126,40 +133,67 @@ export function chooseStrategicAction(
     botSide,
     oppSide,
     ownHand,
+    orderTargeting: orderTargetingLookup(observation, botSide),
+    leaderTargeting: observation[botSide].leader.ability.targeting,
     budget: sanitizeBudget(budget),
     nodes: 0,
   };
 
+  const concession = firstRoundConcession(observation, botSide);
+  if (concession) return concession;
+
   const position = buildPosition(observation, botSide, oppSide, ownHand);
-  const candidates = buildCandidates(observation, botSide, ownHand, ctx.budget);
+  const candidates = buildCandidates(
+    observation,
+    botSide,
+    ownHand,
+    ctx.budget,
+    undefined,
+    position,
+    priorAction,
+  );
   if (candidates.length === 0) return null;
 
-  // The existing heuristic is a sound default in this content set. Keep its
-  // choice as a small prior so the lookahead only overrides it when the
-  // public-information line is clearly better, instead of replacing it with
-  // noise from an approximate effect model.
+  // The heuristic is the recommended/default policy. The strategic search is
+  // experimental, so it must beat the heuristic line by a clear margin before
+  // replacing it. The prior is injected into the candidate set (not just
+  // sampled) and is never pruned by the candidate or node budget.
   const priorKey = priorAction ? actionKey(priorAction) : null;
-  let best: { action: MatchActionInput; score: number } | null = null;
+  let best: { action: MatchActionInput; key: string; score: number } | null =
+    null;
+  let priorScore: number | null = null;
   for (const candidate of candidates) {
     if (ctx.nodes >= ctx.budget.maxNodes) break;
     const next = simulateAction(position, candidate, ctx);
     ctx.nodes += 1;
-    const rawScore = searchFrom(
+    const score = searchFrom(
       next,
       ctx,
       ctx.budget.maxDepth - 1,
       followupTypes(candidate.type),
     );
-    const score =
-      priorKey && candidate.key === priorKey
-        ? rawScore + BASELINE_PRIOR
-        : rawScore;
+    if (priorKey && candidate.key === priorKey) priorScore = score;
     if (!best || score > best.score) {
-      best = { action: candidate.action, score };
+      best = { action: candidate.action, key: candidate.key, score };
     }
   }
 
   if (!best) return null;
+  if (
+    priorAction &&
+    priorKey &&
+    priorScore !== null &&
+    best.key !== priorKey &&
+    best.score - priorScore < PRIOR_SWITCH_MARGIN
+  ) {
+    return {
+      action: priorAction,
+      score: round(priorScore),
+      searchedNodes: ctx.nodes,
+      budget: { ...ctx.budget },
+      strategy: "strategic",
+    };
+  }
   return {
     action: best.action,
     score: round(best.score),
@@ -207,10 +241,40 @@ export function chooseStrategicMulligan(
 
   // Swap the clear outlier only. A neutral/equal hand keeps the opening hand
   // instead of churning cards with no public information gain.
-  if (mulligan && worst.value < average - 0.75) {
+  if (mulligan && worst.value < 3 && worst.value < average - 2.5) {
     return { type: "mulligan", cardInstanceId: mulligan.cardInstanceId };
   }
   return { type: "finish_mulligan" };
+}
+
+function firstRoundConcession(
+  observation: MatchObservation,
+  botSide: PlayerSide,
+): StrategicDecision | null {
+  const pass = observation.legalActions.find(
+    (action): action is Extract<LegalAction, { type: "pass" }> =>
+      action.type === "pass",
+  );
+  if (!pass) return null;
+  const oppSide = botSide === "p1" ? "p2" : "p1";
+  const myPower = observation[botSide].totalPower;
+  const oppPower = observation[oppSide].totalPower;
+  if (
+    observation.round === 1 &&
+    observation[botSide].crowns === 0 &&
+    observation[oppSide].crowns === 0 &&
+    !observation[oppSide].passed &&
+    oppPower - myPower >= 12
+  ) {
+    return {
+      action: { type: "pass" },
+      score: 0,
+      searchedNodes: 1,
+      budget: { ...DEFAULT_STRATEGIC_BUDGET },
+      strategy: "strategic",
+    };
+  }
+  return null;
 }
 
 function sanitizeBudget(budget: StrategicSearchBudget): StrategicSearchBudget {
@@ -240,6 +304,7 @@ function searchFrom(
     ctx.ownHand,
     ctx.budget,
     allowed,
+    position,
   );
   let best = evaluatePosition(position);
   for (const candidate of candidates) {
@@ -276,6 +341,8 @@ function buildCandidates(
   ownHand: Map<string, ObservedHandCard>,
   budget: StrategicSearchBudget,
   allowed?: AllowedActionType[],
+  position?: SimPosition,
+  priorAction?: MatchActionInput,
 ): Candidate[] {
   const allow = (type: LegalAction["type"]): boolean =>
     !allowed || allowed.includes(type);
@@ -285,6 +352,7 @@ function buildCandidates(
 
   const push = (candidate: Candidate): void => {
     if (seen.has(candidate.key)) return;
+    if (position && !candidateApplies(candidate, position, ownHand)) return;
     seen.add(candidate.key);
     candidates.push(candidate);
   };
@@ -391,10 +459,49 @@ function buildCandidates(
     }
   }
 
-  // Keep pass/end-turn even when the candidate budget is tight. The remaining
-  // slots are deterministic: highest static estimate, then action key.
+  // End-turn is legal after a card was played even though the root legal list
+  // did not contain it. Add it from the simulated post-action state.
+  if (position && allow("end_turn")) {
+    const hasPlayCard = candidates.some(
+      (candidate) => candidate.type === "play_card",
+    );
+    if (
+      position.cardPlayedThisTurn ||
+      (position.turnActionTaken && !hasPlayCard)
+    ) {
+      const input: MatchActionInput = { type: "end_turn" };
+      push({
+        action: input,
+        key: actionKey(input),
+        type: "end_turn",
+        staticScore: 0.2,
+      });
+    }
+  }
+
+  // The heuristic prior must survive candidate and target pruning. Inject it
+  // explicitly and keep it mandatory under the budget.
+  const priorKey = priorAction ? actionKey(priorAction) : null;
+  let priorCandidate =
+    priorKey === null
+      ? undefined
+      : candidates.find((candidate) => candidate.key === priorKey);
+  if (priorAction && !priorCandidate && priorKey) {
+    priorCandidate = {
+      action: priorAction,
+      key: priorKey,
+      type: priorAction.type,
+      staticScore: 0,
+    };
+    candidates.push(priorCandidate);
+  }
+
+  // Keep pass/end-turn and the prior even when the candidate budget is tight.
+  // The remaining slots are deterministic: highest static estimate, then a
+  // codepoint-stable action key.
   const mandatory = candidates.filter(
     (candidate) =>
+      candidate === priorCandidate ||
       candidate.type === "pass" ||
       candidate.type === "end_turn" ||
       candidate.type === "finish_mulligan",
@@ -403,14 +510,69 @@ function buildCandidates(
     .filter((candidate) => !mandatory.includes(candidate))
     .sort(
       (a, b) =>
-        b.staticScore - a.staticScore || a.key.localeCompare(b.key),
+        b.staticScore - a.staticScore || compareCodepoints(a.key, b.key),
     );
-  const limited = [...mandatory];
+  const limited = [
+    ...(priorCandidate ? [priorCandidate] : []),
+    ...mandatory.filter((candidate) => candidate !== priorCandidate),
+  ];
   for (const candidate of optional) {
     if (limited.length >= budget.maxCandidates) break;
     limited.push(candidate);
   }
   return limited;
+}
+
+function candidateApplies(
+  candidate: Candidate,
+  position: SimPosition,
+  ownHand: Map<string, ObservedHandCard>,
+): boolean {
+  const action = candidate.action;
+  switch (action.type) {
+    case "play_card": {
+      if (!ownHand.has(action.cardInstanceId)) return false;
+      return targetStillExists(action.target, position);
+    }
+    case "use_order": {
+      const sourceExists =
+        position.me.rows.melee.some(
+          (unit) => unit.instanceId === action.sourceInstanceId,
+        ) ||
+        position.me.rows.ranged.some(
+          (unit) => unit.instanceId === action.sourceInstanceId,
+        );
+      if (!sourceExists) return false;
+      return targetStillExists(action.target, position);
+    }
+    case "use_leader":
+      if (position.me.leaderCharges <= 0) return false;
+      return targetStillExists(action.target, position);
+    default:
+      return true;
+  }
+}
+
+function targetStillExists(
+  target: ActionTarget | undefined,
+  position: SimPosition,
+): boolean {
+  if (!target || target.kind === "row") return true;
+  for (const side of [position.me, position.opp]) {
+    for (const row of ["melee", "ranged"] as const) {
+      if (
+        side.rows[row].some((unit) => unit.instanceId === target.instanceId)
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function compareCodepoints(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
 }
 
 function topTargets(
@@ -515,6 +677,9 @@ function buildPosition(
     me: buildSimSide(observation, botSide, ownHand),
     opp: buildSimSide(observation, oppSide, undefined),
     orderSpend: 0,
+    leaderSpend: 0,
+    cardPlayedThisTurn: false,
+    turnActionTaken: false,
   };
 }
 
@@ -533,6 +698,7 @@ function buildSimSide(
       type: card.type,
       power: card.effectivePower,
       tags: [...card.tags],
+      targeting: card.ability?.targeting,
     }));
   }
   const hand = ownHand ? Array.from(ownHand.values()) : [];
@@ -556,9 +722,9 @@ function estimateHandCardValue(card: ObservedHandCard): number {
   let value =
     (card.type === "unit" ? (card.basePower ?? 0) : 2) +
     card.provision * 0.18;
-  if (card.ability.targeting !== "none") value += 1.1;
-  if (card.ability.trigger === "deploy") value += 0.7;
-  if (card.ability.trigger === "order") value += 0.6;
+  if ((card.ability?.targeting ?? "none") !== "none") value += 1.1;
+  if (card.ability?.trigger === "deploy") value += 0.7;
+  if (card.ability?.trigger === "order") value += 0.6;
   if (card.keywords.includes("resilience")) value += 1.2;
   if (card.keywords.includes("spy")) value -= 2.2;
   return Math.max(0, value);
@@ -570,6 +736,9 @@ function clonePosition(position: SimPosition): SimPosition {
     me: cloneSimSide(position.me),
     opp: cloneSimSide(position.opp),
     orderSpend: position.orderSpend,
+    leaderSpend: position.leaderSpend,
+    cardPlayedThisTurn: position.cardPlayedThisTurn,
+    turnActionTaken: position.turnActionTaken,
   };
 }
 
@@ -600,13 +769,21 @@ function simulateAction(
         next.me.handValue - estimateHandCardValue(card),
       );
 
+      next.cardPlayedThisTurn = true;
+      next.turnActionTaken = true;
+
       if (card.type === "special") {
-        if (action.target && card.ability.targeting !== "none") {
+        if (action.target && (card.ability?.targeting ?? "none") !== "none") {
           applyTargetEffect(
             next,
             ctx.botSide,
             action.target,
-            card.type === "special" ? 2 : 1,
+            abilityEffectMagnitude(
+              card.ability.targeting,
+              "special",
+              action.target,
+              ctx.botSide,
+            ),
           );
         }
         break;
@@ -625,15 +802,38 @@ function simulateAction(
         power: card.type === "unit" ? (card.basePower ?? 0) : 0,
         tags: [...card.tags],
       });
-      if (action.target && card.ability.trigger === "deploy") {
-        applyTargetEffect(next, ctx.botSide, action.target, 1);
+      if (action.target && card.ability?.trigger === "deploy") {
+        applyTargetEffect(
+          next,
+          ctx.botSide,
+          action.target,
+          abilityEffectMagnitude(
+            card.ability.targeting,
+            "deploy",
+            action.target,
+            ctx.botSide,
+          ),
+        );
       }
       break;
     }
     case "use_order": {
       next.orderSpend += 1;
+      next.turnActionTaken = true;
+      const targeting =
+        ctx.orderTargeting.get(action.sourceInstanceId) ?? "none";
       if (action.target) {
-        applyTargetEffect(next, ctx.botSide, action.target, 2);
+        applyTargetEffect(
+          next,
+          ctx.botSide,
+          action.target,
+          abilityEffectMagnitude(
+            targeting,
+            "order",
+            action.target,
+            ctx.botSide,
+          ),
+        );
       } else {
         next.me.bonusPower += 1;
       }
@@ -641,8 +841,20 @@ function simulateAction(
     }
     case "use_leader": {
       next.me.leaderCharges = Math.max(0, next.me.leaderCharges - 1);
+      next.leaderSpend += 1;
+      next.turnActionTaken = true;
       if (action.target) {
-        applyTargetEffect(next, ctx.botSide, action.target, 3);
+        applyTargetEffect(
+          next,
+          ctx.botSide,
+          action.target,
+          abilityEffectMagnitude(
+            ctx.leaderTargeting,
+            "leader",
+            action.target,
+            ctx.botSide,
+          ),
+        );
       } else {
         next.me.bonusPower += 2;
       }
@@ -660,12 +872,70 @@ function simulateAction(
   return next;
 }
 
+function orderTargetingLookup(
+  observation: MatchObservation,
+  botSide: PlayerSide,
+): Map<string, TargetingType> {
+  const lookup = new Map<string, TargetingType>();
+  for (const row of ["melee", "ranged"] as const) {
+    for (const card of observation[botSide].rows[row]) {
+      lookup.set(card.instanceId, card.ability?.targeting ?? "none");
+    }
+  }
+  return lookup;
+}
+
+/**
+ * Conservative public-metadata estimate, not a card-name lookup. Exact Lua
+ * effects are not replayed; the search only distinguishes row/unit and
+ * friendly/enemy effects and scales them by action source.
+ */
+function abilityEffectMagnitude(
+  targeting: TargetingType,
+  source: "deploy" | "order" | "leader" | "special",
+  target: ActionTarget,
+  botSide: PlayerSide,
+): number {
+  const friendly = target.side === botSide;
+  const base =
+    target.kind === "unit"
+      ? friendly
+        ? 1.25
+        : 2
+      : friendly
+        ? 1
+        : 2;
+  const scale =
+    source === "leader"
+      ? 1.3
+      : source === "order"
+        ? 1
+        : source === "special"
+          ? 1.1
+          : 0.8;
+  switch (targeting) {
+    case "none":
+      return 0;
+    case "ally_unit":
+    case "ally_row":
+      return friendly ? base * scale : 0;
+    case "enemy_unit":
+    case "enemy_row":
+      return friendly ? 0 : base * scale;
+    case "any_unit":
+    case "any_row":
+    case "custom":
+      return base * scale;
+  }
+}
+
 function applyTargetEffect(
   position: SimPosition,
   botSide: PlayerSide,
   target: ActionTarget,
   magnitude: number,
 ): void {
+  if (magnitude <= 0) return;
   // Public card metadata tells us whether the effect is targeted, but not its
   // exact scripted magnitude. Use a conservative swing by action type; exact
   // Lua effects are intentionally outside a public-observation simulation.
@@ -743,7 +1013,15 @@ function evaluatePosition(position: SimPosition): number {
   score += (position.me.leaderCharges - position.opp.leaderCharges) * 1.8;
   score += (position.me.deckCount - position.opp.deckCount) * 0.03;
   score -= position.orderSpend * 1.2;
-  if (position.me.passed && !position.opp.passed) score -= 0.5;
+  // A leader charge is a scarce, match-long resource. Round-one use without a
+  // clear round swing is a common way to waste it, so charge extra tempo now.
+  score -= position.leaderSpend * (position.round === 1 ? 4.5 : 1.5);
+  if (position.me.passed && !position.opp.passed) {
+    score -= 0.5;
+    // Passing while still holding cards hands the last action to the
+    // opponent. Add a conservative tempo penalty; it is not a free bank.
+    if (position.me.handCount > 0) score -= 4;
+  }
 
   // A first-round blowout is a resource decision, not a power race. When the
   // public position is effectively lost, bank the hand for the remaining
@@ -781,23 +1059,32 @@ function estimateWinProbability(
     return 0.5;
   }
 
+  // Use the bot's own visible hand average as the per-card prior for the
+  // unknown opponent hand. This is symmetric when hand counts match rather
+  // than assuming the opponent's cards are weaker than the bot's.
+  const perCardPotential =
+    me.handCount > 0
+      ? clamp(me.handValue / me.handCount, 2.5, 6)
+      : 3.2;
+  const leaderPotential = 2;
+  const opponentPotential =
+    opp.handCount * perCardPotential +
+    (opp.leaderCharges > 0 ? leaderPotential : 0);
+
   if (me.passed && !opp.passed) {
-    // We can no longer act. Estimate how much the opponent must still spend.
-    const opponentPotential = opp.handCount * 3.2 + (opp.leaderCharges > 0 ? 2 : 0);
-    return sigmoid((powerDiff - opponentPotential * 0.55) / 4.5);
+    // Passing hands the last action to the opponent. Require a larger margin
+    // than a simple potential estimate would suggest before treating the
+    // round as secure.
+    return sigmoid((powerDiff - opponentPotential) / 3);
   }
 
   // Both sides can still act. Own hand contents are public to the bot; the
   // opponent contributes only visible handCount/leader charges, never cards
   // or deck order.
   const ownPotential =
-    me.handValue * 0.45 +
-    me.handCount * 1.2 +
-    (me.leaderCharges > 0 ? 2 : 0);
-  const opponentPotential =
-    opp.handCount * 3.2 + (opp.leaderCharges > 0 ? 2 : 0);
+    me.handValue + (me.leaderCharges > 0 ? leaderPotential : 0);
   let probability = sigmoid(
-    (powerDiff + (ownPotential - opponentPotential) * 0.6) / 7,
+    (powerDiff + (ownPotential - opponentPotential) * 0.5) / 7,
   );
 
   // A first-round blowout is a legitimate concession: spending the remaining
