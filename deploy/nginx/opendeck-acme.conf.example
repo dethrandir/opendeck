@@ -1,0 +1,39 @@
+# First-stage host nginx site for opendeck.stellarchon.com (certificate-free).
+#
+# Install this file FIRST so nginx can start before any TLS certificate exists:
+#   sudo cp deploy/nginx/opendeck-acme.conf.example \
+#     /etc/nginx/sites-available/opendeck-acme
+#   sudo ln -s /etc/nginx/sites-available/opendeck-acme \
+#     /etc/nginx/sites-enabled/opendeck-acme
+#   sudo mkdir -p /var/www/certbot
+#   sudo nginx -t && sudo systemctl reload nginx
+#
+# Then issue the certificate with the webroot challenge:
+#   sudo certbot certonly --webroot -w /var/www/certbot \
+#     -d opendeck.stellarchon.com
+#
+# Keep this file enabled for renewals. Install opendeck.https.conf.example only
+# after the certificate exists, then reload nginx again.
+#
+# Cloudflare must show the hostname as "DNS only" (grey cloud) for HTTP-01.
+
+log_format opendeck_acme_no_query '$remote_addr - $remote_user [$time_local] '
+                                  '"$request_method $uri $server_protocol" $status $body_bytes_sent '
+                                  '"$http_referer" "$http_user_agent"';
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name opendeck.stellarchon.com;
+    access_log /var/log/nginx/access.log opendeck_acme_no_query;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}

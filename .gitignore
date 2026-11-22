@@ -13,6 +13,7 @@ build/
 .env.local
 .env.*.local
 deploy/production.env
+deploy/local-smoke.env
 
 # Database files
 data/

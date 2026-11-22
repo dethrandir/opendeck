@@ -8,6 +8,8 @@
 #
 # Required secrets fail fast when missing. See docs/DEPLOYMENT.md.
 
+name: ${OPENDECK_COMPOSE_PROJECT:-opendeck}
+
 services:
   server:
     build:
@@ -21,7 +23,9 @@ services:
       HOST: 0.0.0.0
       PORT: "3001"
       APP_ORIGIN: ${APP_ORIGIN:-http://127.0.0.1:8080}
-      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      # Secure by default. The loopback-only plain-HTTP smoke profile must set
+      # COOKIE_SECURE=false explicitly (see deploy/local-smoke.env.example).
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
       SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET to a unique 32+ character value}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD to a unique 12+ character value}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
@@ -31,11 +35,16 @@ services:
       DATABASE_PATH: /app/data/opendeck.db
       PACKS_DIR: /app/packs
       WEB_DIST_DIR: /app/apps/web/dist
+      # Only the nginx container's fixed address is trusted to set
+      # X-Forwarded-For. Direct runs leave TRUST_PROXY unset.
+      TRUST_PROXY: ${TRUST_PROXY:-172.30.0.10}
     volumes:
       - opendeck-data:/app/data
       - ${OPENDECK_PACKS_PATH:-./packs}:/app/packs:ro
     expose:
       - "3001"
+    networks:
+      - internal
     healthcheck:
       test:
         [
@@ -64,6 +73,9 @@ services:
       - "127.0.0.1:${OPENDECK_HTTP_PORT:-8080}:8080"
     volumes:
       - ./deploy/nginx/opendeck.http.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      internal:
+        ipv4_address: ${OPENDECK_NGINX_IP:-172.30.0.10}
     healthcheck:
       test:
         ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health >/dev/null || exit 1"]
@@ -78,3 +90,12 @@ services:
 
 volumes:
   opendeck-data:
+
+networks:
+  internal:
+    ipam:
+      config:
+        # One dedicated subnet keeps the trusted proxy scope narrow. If this
+        # conflicts with an existing Docker network, change this subnet and
+        # OPENDECK_NGINX_IP/TRUST_PROXY together.
+        - subnet: ${OPENDECK_NETWORK_SUBNET:-172.30.0.0/24}

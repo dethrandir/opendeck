@@ -109,6 +109,7 @@ export async function buildApp(
 
   const app = Fastify({
     logger: options.logger ?? false,
+    trustProxy: config.trustProxy,
   });
 
   // Global private-by-default header on EVERY HTTP response

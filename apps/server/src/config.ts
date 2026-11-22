@@ -1,4 +1,5 @@
 import path from "node:path";
+import { isIP } from "node:net";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 
@@ -30,6 +31,7 @@ export interface ServerConfig {
   webDistDir?: string;
   rateLimitMax: number;
   rateLimitTimeWindowMs: number;
+  trustProxy: boolean | string | string[];
 }
 
 function parseBoolean(raw: string | undefined, defaultValue: boolean): boolean {
@@ -47,6 +49,48 @@ function resolveRootPath(raw: string | undefined): string | undefined {
   if (!raw) return undefined;
   if (raw === ":memory:") return raw;
   return path.isAbsolute(raw) ? raw : path.resolve(REPO_ROOT, raw);
+}
+
+function parseTrustProxy(
+  raw: string | undefined,
+): boolean | string | string[] {
+  const value = raw?.trim();
+  if (!value || value.toLowerCase() === "false") return false;
+  if (value.toLowerCase() === "true") {
+    throw new Error(
+      "TRUST_PROXY must list explicit proxy IP addresses or CIDR ranges; " +
+        "boolean true would trust spoofable X-Forwarded-For headers.",
+    );
+  }
+
+  const entries = value
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  if (entries.length === 0) return false;
+
+  for (const entry of entries) {
+    const [address, prefix, extra] = entry.split("/");
+    const family = address ? isIP(address) : 0;
+    const maxPrefix = family === 4 ? 32 : family === 6 ? 128 : -1;
+    const prefixNumber =
+      prefix === undefined ? undefined : Number.parseInt(prefix, 10);
+    if (
+      extra !== undefined ||
+      family === 0 ||
+      (prefix !== undefined &&
+        (!/^\d+$/.test(prefix) ||
+          prefixNumber === undefined ||
+          prefixNumber < 0 ||
+          prefixNumber > maxPrefix))
+    ) {
+      throw new Error(
+        `TRUST_PROXY contains an invalid proxy address or CIDR range: ${entry}`,
+      );
+    }
+  }
+
+  return entries.length === 1 ? entries[0]! : entries;
 }
 
 function assertSafeProductionConfig(
@@ -134,6 +178,8 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
       overrides.webDistDir ?? resolveRootPath(process.env.WEB_DIST_DIR),
     rateLimitMax: overrides.rateLimitMax ?? 100,
     rateLimitTimeWindowMs: overrides.rateLimitTimeWindowMs ?? 60_000,
+    trustProxy:
+      overrides.trustProxy ?? parseTrustProxy(process.env.TRUST_PROXY),
   };
 }
 

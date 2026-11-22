@@ -60,4 +60,29 @@ describe("server configuration for documented startup", () => {
     expect(config.cookieSecure).toBe(true);
     expect(config.sessionSecret.length).toBeGreaterThanOrEqual(32);
   });
+
+  it("does not trust forwarded headers by default", () => {
+    vi.stubEnv("TRUST_PROXY", "");
+    expect(loadConfig({ nodeEnv: "test" }).trustProxy).toBe(false);
+    vi.stubEnv("TRUST_PROXY", "false");
+    expect(loadConfig({ nodeEnv: "test" }).trustProxy).toBe(false);
+  });
+
+  it("accepts only explicit proxy addresses and CIDR ranges", () => {
+    vi.stubEnv("TRUST_PROXY", "172.30.0.10");
+    expect(loadConfig({ nodeEnv: "test" }).trustProxy).toBe("172.30.0.10");
+    vi.stubEnv("TRUST_PROXY", "172.30.0.10, 2001:db8::/32");
+    expect(loadConfig({ nodeEnv: "test" }).trustProxy).toEqual([
+      "172.30.0.10",
+      "2001:db8::/32",
+    ]);
+    vi.stubEnv("TRUST_PROXY", "true");
+    expect(() => loadConfig({ nodeEnv: "test" })).toThrow(
+      /explicit proxy IP addresses or CIDR ranges/,
+    );
+    vi.stubEnv("TRUST_PROXY", "not-an-ip");
+    expect(() => loadConfig({ nodeEnv: "test" })).toThrow(
+      /invalid proxy address/,
+    );
+  });
 });
