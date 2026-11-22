@@ -17,6 +17,7 @@ Private, moddable **Modern Gwent-inspired** 1v1 strategy card game with **JSON +
 - [Game Design Document](docs/GAME_DESIGN.md)
 - [Content Pack & Lua 5.4 Spec](docs/CONTENT_PACK_SPEC.md)
 - [Architecture, Security & Bot API](docs/ARCHITECTURE_AND_API.md)
+- [Private deployment: Docker, nginx, HTTPS and Cloudflare](docs/DEPLOYMENT.md)
 - [TDD Roadmap](docs/ROADMAP.md)
 
 ## Quick Start (development)
@@ -77,6 +78,16 @@ pnpm --filter @opendeck/server start
 Open `http://localhost:3001`. The server serves the built SPA and the API from the same origin, so session cookies and the WebSocket work without a proxy. Set `COOKIE_SECURE=true` only behind HTTPS.
 
 Production mode refuses to boot with the example placeholder `SESSION_SECRET` or `ADMIN_PASSWORD`; provide unique values (session secret 32+ characters, admin password 12+ characters) in the environment or the repo-root `.env`. `WEB_DIST_DIR`, `PACKS_DIR` and `DATABASE_PATH` may stay relative to the repo root.
+
+## Docker / private deployment
+The container image builds the shared packages, engine, server and Vite client, then runs the server as the unprivileged `node` user. Compose adds a private nginx proxy for REST, `/ws` and the SPA, persists SQLite in a named volume and bind-mounts `./packs` read-only.
+```bash
+cp deploy/production.env.example deploy/production.env
+# Replace SESSION_SECRET and ADMIN_PASSWORD; set APP_ORIGIN and COOKIE_SECURE.
+docker compose --env-file deploy/production.env up -d --build
+curl --fail http://127.0.0.1:8080/health
+```
+The published port is loopback-only (`127.0.0.1:8080`). Put host nginx with TLS or a Cloudflare Tunnel in front of it; the documented production hostname is `opendeck.stellarchon.com` as a **DNS-only** Cloudflare record. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for HTTPS, WebSocket proxying, backups, persistence, updates and troubleshooting.
 
 ## Tests
 

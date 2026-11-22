@@ -67,4 +67,8 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 - [x] Solo Sandbox UI (control both sides or play vs Bot, card spawner, live Lua log console, `/packs` hot-reload)
   - [x] REST-only authenticated panel, refresh recovery, both seats or strategic/heuristic/random bot, legal actions, card spawner, Lua log/error console, reset and administrator-only pack hot reload
 - [ ] `packages/sdk`: TypeScript Bot SDK + Python Heuristic Bot & Python LLM Agent example
-- [ ] `Dockerfile`, `docker-compose.yml`, and Subdomain Reverse Proxy / Cloudflare Tunnel guide
+- [x] `Dockerfile`, `docker-compose.yml`, and Subdomain Reverse Proxy / Cloudflare Tunnel guide
+  - [x] Multi-stage image (Node 24 + pnpm 10.32.1, non-root runtime), production dependency stage, pinned healthcheck
+  - [x] Compose with loopback-only nginx origin, persistent SQLite volume, read-only packs bind, required secrets and non-root/capability-dropped services
+  - [x] Host nginx HTTP/HTTPS examples with WebSocket forwarding, DNS-only `opendeck.stellarchon.com`, optional Cloudflare Tunnel example and `docs/DEPLOYMENT.md`
+  - Verified locally by `docker compose build`, real `/health`, authenticated presets/assets, SPA serving and data persistence across a full `down`/`up`; see `.superpowers/sdd/2026-11-22-playable-game/task-3-deploy-report.md`.

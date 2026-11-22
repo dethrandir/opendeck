@@ -1,0 +1,80 @@
+# Private single-host deployment. The app server is never published directly;
+# the bundled nginx proxy is bound to loopback only. Put a TLS-terminating
+# reverse proxy (deploy/nginx/opendeck.https.conf.example) or a Cloudflare
+# tunnel in front of 127.0.0.1:${OPENDECK_HTTP_PORT}.
+#
+#   cp deploy/production.env.example deploy/production.env
+#   docker compose --env-file deploy/production.env up -d --build
+#
+# Required secrets fail fast when missing. See docs/DEPLOYMENT.md.
+
+services:
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${OPENDECK_IMAGE:-opendeck:local}
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3001"
+      APP_ORIGIN: ${APP_ORIGIN:-http://127.0.0.1:8080}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET to a unique 32+ character value}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD to a unique 12+ character value}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_DISPLAY_NAME: ${ADMIN_DISPLAY_NAME:-Admin}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-336}
+      UNLOCK_ALL_CARDS: ${UNLOCK_ALL_CARDS:-true}
+      DATABASE_PATH: /app/data/opendeck.db
+      PACKS_DIR: /app/packs
+      WEB_DIST_DIR: /app/apps/web/dist
+    volumes:
+      - opendeck-data:/app/data
+      - ${OPENDECK_PACKS_PATH:-./packs}:/app/packs:ro
+    expose:
+      - "3001"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  nginx:
+    image: nginxinc/nginx-unprivileged:stable-alpine
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+    ports:
+      # Loopback-only origin. Publish nothing on 0.0.0.0.
+      - "127.0.0.1:${OPENDECK_HTTP_PORT:-8080}:8080"
+    volumes:
+      - ./deploy/nginx/opendeck.http.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test:
+        ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  opendeck-data:

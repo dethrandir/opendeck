@@ -1,0 +1,27 @@
+# Keep the build context limited to the workspace sources and lockfile.
+.git
+.gitignore
+.github
+.superpowers
+.vscode
+.idea
+node_modules
+**/node_modules
+**/dist
+**/.vite
+**/*.tsbuildinfo
+coverage
+logs
+*.log
+.env
+.env.*
+!.env.example
+data
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+docs
+tests
+README.md
+deploy

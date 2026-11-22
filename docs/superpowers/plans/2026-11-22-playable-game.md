@@ -35,8 +35,8 @@ Private hand information; player identity across refresh; legal targeting; two i
 
 - [x] **Strategic PvE opponent:** Implement a server-side utility scorer with bounded lookahead over the bot's legal actions, including row and target choices, mulligans and passing. Rank likely round outcomes against cards and leader charges spent; account for crowns, cards in hand and whether the opponent has passed. Use only the same redacted observation available to the player; never simulate from the real opponent hand or actual future deck order. Retain the existing heuristic as a baseline and fallback. Test seeded scenarios for taking a round at minimum cost, conceding a costly first round, and spending to survive a deciding round; compare paired matches against the baseline with seats swapped and record decision latency against a fixed search budget. Implemented in `7f9b604`; see `.superpowers/sdd/2026-11-22-playable-game/task-3-strategy-report.md`.
 
-- [ ] Deliver solo sandbox UI including control of both sides, bot play, spawning, reload and visible script logs. Verify against the real sandbox endpoints.
-- [ ] Complete server production configuration validation, containers, local compose smoke check and deployment guide. Verify a clean install, persistence and private access.
+- [x] Deliver solo sandbox UI including control of both sides, bot play, spawning, reload and visible script logs. Verify against the real sandbox endpoints.
+- [x] Complete server production configuration validation, containers, local compose smoke check and deployment guide. Verify a clean install, persistence and private access. Multi-stage `Dockerfile`, loopback-only compose stack with persistent SQLite/packs and required production secrets, nginx HTTP/HTTPS + WebSocket examples, DNS-only `opendeck.stellarchon.com` and optional tunnel guide are in `docs/DEPLOYMENT.md`. Local compose build, health, authenticated packs/assets, SPA and `down`/`up` persistence were verified; see `.superpowers/sdd/2026-11-22-playable-game/task-3-deploy-report.md`.
 
 ### Task 4: External bot tooling and final verification
 
