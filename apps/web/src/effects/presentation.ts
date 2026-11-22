@@ -2,20 +2,25 @@ import { useSyncExternalStore } from "react";
 
 /**
  * Presentation settings live outside the match store on purpose: they are a
- * device preference (sound and effect budget), not match state. They persist
- * in localStorage and are applied to the document root so CSS can offer a
- * static, fully legible variant without asking React to re-render the table.
+ * device preference (sound, emote art and effect budget), not match state.
+ * They persist in localStorage and are applied to the document root so CSS can
+ * offer a static, fully legible variant without asking React to re-render the
+ * table.
  */
 export const PRESENTATION_STORAGE_KEY = "opendeck.presentation.v1";
 
 export type EffectsLevel = "full" | "low";
 
 export interface PresentationSettings {
-  muted: boolean;
+  /** Master table audio: card voices, synthesized SFX and emote sounds. */
+  soundMuted: boolean;
+  /** Opponent/self emote artwork. Independent from audio. */
+  emotesMuted: boolean;
   effects: EffectsLevel;
 }
 
-const listeners = new Set<() => void>();
+const settingsListeners = new Set<() => void>();
+const motionListeners = new Set<() => void>();
 
 function safeStorage(): Storage | null {
   try {
@@ -26,7 +31,7 @@ function safeStorage(): Storage | null {
   }
 }
 
-export function prefersReducedMotion(): boolean {
+function readMediaPreference(): boolean {
   try {
     return (
       typeof window !== "undefined" &&
@@ -38,10 +43,68 @@ export function prefersReducedMotion(): boolean {
   }
 }
 
+let reducedMotion = readMediaPreference();
+let reducedMotionQuery: MediaQueryList | null = null;
+
+function handleReducedMotionChange(event: MediaQueryListEvent): void {
+  reducedMotion = event.matches;
+  applyPresentationDocumentState();
+  for (const listener of motionListeners) listener();
+}
+
+/** Subscribe once so an OS change is reflected without a reload. */
+function observeReducedMotion(): void {
+  if (reducedMotionQuery || typeof window === "undefined") return;
+  if (typeof window.matchMedia !== "function") return;
+  try {
+    reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    reducedMotion = reducedMotionQuery.matches;
+    if (typeof reducedMotionQuery.addEventListener === "function") {
+      reducedMotionQuery.addEventListener("change", handleReducedMotionChange);
+    } else {
+      // Older Safari.
+      reducedMotionQuery.addListener(handleReducedMotionChange);
+    }
+  } catch {
+    reducedMotionQuery = null;
+  }
+}
+
+observeReducedMotion();
+
+export function getReducedMotion(): boolean {
+  return reducedMotion;
+}
+
+/** Backwards-compatible name used by helper code. */
+export function prefersReducedMotion(): boolean {
+  return reducedMotion;
+}
+
+export function subscribeReducedMotion(listener: () => void): () => void {
+  observeReducedMotion();
+  motionListeners.add(listener);
+  return () => {
+    motionListeners.delete(listener);
+  };
+}
+
+export function useReducedMotionPreference(): boolean {
+  return useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotion,
+    getReducedMotion,
+  );
+}
+
 export function defaultPresentationSettings(
-  reducedMotion = prefersReducedMotion(),
+  systemReducedMotion = reducedMotion,
 ): PresentationSettings {
-  return { muted: false, effects: reducedMotion ? "low" : "full" };
+  return {
+    soundMuted: false,
+    emotesMuted: false,
+    effects: systemReducedMotion ? "low" : "full",
+  };
 }
 
 function readStoredSettings(): PresentationSettings {
@@ -51,10 +114,17 @@ function readStoredSettings(): PresentationSettings {
   try {
     const raw = storage.getItem(PRESENTATION_STORAGE_KEY);
     if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<PresentationSettings> | null;
+    const parsed = JSON.parse(raw) as
+      | (Partial<PresentationSettings> & { muted?: unknown })
+      | null;
     if (!parsed || typeof parsed !== "object") return fallback;
     return {
-      muted: parsed.muted === true,
+      // v1 shipped a single `muted` value; it meant the audio bus.
+      soundMuted:
+        typeof parsed.soundMuted === "boolean"
+          ? parsed.soundMuted
+          : parsed.muted === true,
+      emotesMuted: parsed.emotesMuted === true,
       effects: parsed.effects === "low" ? "low" : "full",
     };
   } catch {
@@ -72,10 +142,14 @@ export function getPresentationSettings(): PresentationSettings {
 }
 
 export function subscribePresentationSettings(listener: () => void): () => void {
-  listeners.add(listener);
+  settingsListeners.add(listener);
   return () => {
-    listeners.delete(listener);
+    settingsListeners.delete(listener);
   };
+}
+
+export function getMotionAllowed(): boolean {
+  return current.effects === "full" && !reducedMotion;
 }
 
 export function applyPresentationDocumentState(
@@ -84,19 +158,32 @@ export function applyPresentationDocumentState(
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   root.dataset.effects = settings.effects;
-  root.dataset.muted = settings.muted ? "true" : "false";
-  root.dataset.motion = prefersReducedMotion() ? "reduced" : "full";
   root.dataset.particles = settings.effects === "low" ? "off" : "on";
+  root.dataset.soundMuted = settings.soundMuted ? "true" : "false";
+  root.dataset.emotesMuted = settings.emotesMuted ? "true" : "false";
+  root.dataset.motion = reducedMotion
+    ? "reduced"
+    : settings.effects === "low"
+      ? "low"
+      : "full";
 }
 
 export function updatePresentationSettings(
   patch: Partial<PresentationSettings>,
 ): PresentationSettings {
   current = {
-    muted: typeof patch.muted === "boolean" ? patch.muted : current.muted,
-    effects: patch.effects === "low" || patch.effects === "full"
-      ? patch.effects
-      : current.effects,
+    soundMuted:
+      typeof patch.soundMuted === "boolean"
+        ? patch.soundMuted
+        : current.soundMuted,
+    emotesMuted:
+      typeof patch.emotesMuted === "boolean"
+        ? patch.emotesMuted
+        : current.emotesMuted,
+    effects:
+      patch.effects === "low" || patch.effects === "full"
+        ? patch.effects
+        : current.effects,
   };
   const storage = safeStorage();
   try {
@@ -106,12 +193,16 @@ export function updatePresentationSettings(
     // still applies for this session.
   }
   applyPresentationDocumentState(current);
-  for (const listener of listeners) listener();
+  for (const listener of settingsListeners) listener();
   return current;
 }
 
-export function togglePresentationMuted(): PresentationSettings {
-  return updatePresentationSettings({ muted: !current.muted });
+export function togglePresentationSoundMuted(): PresentationSettings {
+  return updatePresentationSettings({ soundMuted: !current.soundMuted });
+}
+
+export function togglePresentationEmotesMuted(): PresentationSettings {
+  return updatePresentationSettings({ emotesMuted: !current.emotesMuted });
 }
 
 export function setEffectsLevel(effects: EffectsLevel): PresentationSettings {
@@ -128,7 +219,7 @@ export function resetPresentationSettingsForTests(): void {
   }
   current = defaultPresentationSettings();
   applyPresentationDocumentState(current);
-  for (const listener of listeners) listener();
+  for (const listener of settingsListeners) listener();
 }
 
 export function usePresentationSettings(): PresentationSettings {
@@ -137,4 +228,15 @@ export function usePresentationSettings(): PresentationSettings {
     getPresentationSettings,
     getPresentationSettings,
   );
+}
+
+/**
+ * True only when both the persisted budget and the live OS preference allow
+ * motion. Low effects turns off Framer/CSS motion as well as particles; an OS
+ * change is observed live through `subscribeReducedMotion`.
+ */
+export function useMotionAllowed(): boolean {
+  const settings = usePresentationSettings();
+  const reduced = useReducedMotionPreference();
+  return settings.effects === "full" && !reduced;
 }

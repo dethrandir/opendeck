@@ -316,15 +316,6 @@ async function setEffects(page: CdpPage, level: "full" | "low"): Promise<void> {
   await closeSettings(page);
 }
 
-async function setSound(page: CdpPage, on: boolean): Promise<void> {
-  await openSettings(page);
-  const checked = await page.evaluate<boolean>(
-    `document.querySelector('[data-testid="setting-sound"]').getAttribute('aria-checked') === 'true'`,
-  );
-  if (checked !== on) await page.clickSelector('[data-testid="setting-sound"]');
-  await closeSettings(page);
-}
-
 describe("Tier 4 — Production match-board presentation", () => {
   it(
     "persists low-effects/mute, renders four static rarity frames, drags and taps legally, and survives narrow landscape",
@@ -357,6 +348,10 @@ describe("Tier 4 — Production match-board presentation", () => {
         "Legendary",
       ]);
       expect(new Set(samples.map((sample) => sample.border)).size).toBe(4);
+      const sampleLabelPx = await p1Page.evaluate<number>(
+        `parseFloat(getComputedStyle(document.querySelector('.rarity-sample-label')).fontSize)`,
+      );
+      expect(sampleLabelPx).toBeGreaterThanOrEqual(9);
 
       // Explicit low effects: persisted, particles off, no WebGL canvas.
       await p1Page.clickSelector('[data-testid="setting-effects"]');
@@ -364,20 +359,44 @@ describe("Tier 4 — Production match-board presentation", () => {
       const lowState = await p1Page.evaluate<{
         effects: string | undefined;
         particles: string | undefined;
+        motion: string | undefined;
         mode: string | null;
         canvases: number;
       }>(`({
         effects: document.documentElement.dataset.effects,
         particles: document.documentElement.dataset.particles,
+        motion: document.documentElement.dataset.motion,
         mode: document.querySelector('[data-testid="table-fx"]')?.getAttribute('data-mode'),
         canvases: document.querySelectorAll('.table-fx-canvas').length,
       })`);
       expect(lowState).toMatchObject({
         effects: "low",
         particles: "off",
+        motion: "low",
         mode: "low",
         canvases: 0,
       });
+
+      // The settings popover behaves as a non-modal dialog: focus moves to
+      // its first switch and Escape closes it back to the trigger.
+      await openSettings(p1Page);
+      await sleep(80);
+      expect(
+        await p1Page.evaluate<boolean>(
+          `document.querySelector('[data-testid="table-settings-panel"]').contains(document.activeElement) &&
+           document.activeElement?.getAttribute('role') === 'switch'`,
+        ),
+      ).toBe(true);
+      await p1Page.evaluate(
+        `window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`,
+      );
+      await sleep(80);
+      expect(await exists(p1Page, '[data-testid="table-settings-panel"]')).toBe(false);
+      expect(
+        await p1Page.evaluate<boolean>(
+          `document.activeElement?.getAttribute('data-testid') === 'table-settings'`,
+        ),
+      ).toBe(true);
 
       // A reload must keep the explicit mute and effects choices.
       await openSettings(p1Page);
@@ -385,7 +404,7 @@ describe("Tier 4 — Production match-board presentation", () => {
       await closeSettings(p1Page);
       expect(
         await p1Page.evaluate<string | undefined>(
-          "document.documentElement.dataset.muted",
+          "document.documentElement.dataset.soundMuted",
         ),
       ).toBe("true");
 
@@ -393,6 +412,67 @@ describe("Tier 4 — Production match-board presentation", () => {
       await waitForMulliganOverlayGone(p1Page);
       await waitForMulliganOverlayGone(p2Page);
       await p1Page.waitForSelector('[data-testid="turn-banner"]', 20_000);
+
+      // Sound mute must not hide opponent emote art, and emote mute is a
+      // separate switch. Both remain persisted preferences.
+      await p2Page.clickSelector(".emote-toggle");
+      await p2Page.waitForSelector('[data-testid="emote-button"]', 5_000);
+      await p2Page.clickSelector('[data-testid="emote-button"]');
+      await p1Page.waitForSelector('[data-testid="emote-bubble"]', 8_000);
+      expect(
+        await p1Page.evaluate<{ sound: string | undefined; emotes: string | undefined }>(
+          `({ sound: document.documentElement.dataset.soundMuted, emotes: document.documentElement.dataset.emotesMuted })`,
+        ),
+      ).toEqual({ sound: "true", emotes: "false" });
+      expect(await exists(p1Page, ".emote-flash")).toBe(false);
+
+      const bubblesBeforeMute = await p1Page.evaluate<number>(
+        `document.querySelectorAll('[data-testid="emote-bubble"]').length`,
+      );
+      await p1Page.clickSelector(".emote-toggle");
+      await p1Page.waitForSelector('[data-testid="emote-button"]', 5_000);
+      await p1Page.clickSelector('[aria-label="Mute emotes"]');
+      expect(
+        await p1Page.evaluate<string | undefined>(
+          "document.documentElement.dataset.emotesMuted",
+        ),
+      ).toBe("true");
+      if (!(await exists(p2Page, '[data-testid="emote-button"]'))) {
+        await p2Page.clickSelector(".emote-toggle");
+        await p2Page.waitForSelector('[data-testid="emote-button"]', 5_000);
+      }
+      await p2Page.clickSelector('[data-testid="emote-button"]');
+      await sleep(700);
+      expect(
+        await p1Page.evaluate<number>(
+          `document.querySelectorAll('[data-testid="emote-bubble"]').length`,
+        ),
+      ).toBe(bubblesBeforeMute);
+
+      await p1Page.clickSelector('[aria-label="Show emotes"]');
+      expect(
+        await p1Page.evaluate<string | undefined>(
+          "document.documentElement.dataset.emotesMuted",
+        ),
+      ).toBe("false");
+      await p2Page.clickSelector('[data-testid="emote-button"]');
+      await sleep(700);
+      expect(
+        await p1Page.evaluate<number>(
+          `document.querySelectorAll('[data-testid="emote-bubble"]').length`,
+        ),
+      ).toBeGreaterThan(bubblesBeforeMute);
+      await p1Page.clickSelector('[aria-label="Close emotes"]');
+      expect(
+        await p1Page.evaluate<string | undefined>(
+          "document.documentElement.dataset.soundMuted",
+        ),
+      ).toBe("true");
+      expect(
+        await p1Page.evaluate<string | undefined>(
+          "document.documentElement.dataset.emotesMuted",
+        ),
+      ).toBe("false");
 
       // Narrow landscape must keep the table and settings reachable.
       await p1Page.setViewport(740, 420);
@@ -433,18 +513,75 @@ describe("Tier 4 — Production match-board presentation", () => {
         mode: string | null;
         webgl: string | null;
         canvases: number;
+        contexts: string | null;
       }>(`({
         mode: document.querySelector('[data-testid="table-fx"]')?.getAttribute('data-mode'),
         webgl: document.querySelector('[data-testid="table-fx"]')?.getAttribute('data-webgl'),
         canvases: document.querySelectorAll('.table-fx-canvas').length,
+        contexts: document.querySelector('[data-testid="table-fx"]')?.getAttribute('data-webgl-contexts'),
       })`);
       expect(fullState.mode).toBe("full");
       expect(["ready", "unavailable"]).toContain(fullState.webgl);
       if (fullState.webgl === "ready") {
         expect(fullState.canvases).toBe(1);
+        expect(fullState.contexts).toBe("1");
       } else {
         expect(fullState.canvases).toBe(0);
       }
+
+      // Repeated mount/unmount must reuse one context, not leak one per toggle.
+      for (let cycle = 0; cycle < 4; cycle++) {
+        await setEffects(p1Page, "low");
+        expect(
+          await p1Page.evaluate<number>(
+            `document.querySelectorAll('.table-fx-canvas').length`,
+          ),
+        ).toBe(0);
+        await setEffects(p1Page, "full");
+      }
+      if (fullState.webgl === "ready") {
+        const lifecycle = await p1Page.evaluate<{
+          canvases: number;
+          contexts: string | null;
+        }>(`({
+          canvases: document.querySelectorAll('.table-fx-canvas').length,
+          contexts: document.querySelector('[data-testid="table-fx"]')?.getAttribute('data-webgl-contexts'),
+        })`);
+        expect(lifecycle).toEqual({ canvases: 1, contexts: "1" });
+      }
+
+      // A live OS reduced-motion change tears the layer down without reload,
+      // then restores it on the same context when the OS preference is undone.
+      await p1Page.setEmulatedMedia([
+        { name: "prefers-reduced-motion", value: "reduce" },
+      ]);
+      await sleep(250);
+      const liveReduced = await p1Page.evaluate<{
+        motion: string | undefined;
+        webgl: string | null;
+        canvases: number;
+        effects: string | undefined;
+      }>(`({
+        motion: document.documentElement.dataset.motion,
+        webgl: document.querySelector('[data-testid="table-fx"]')?.getAttribute('data-webgl'),
+        canvases: document.querySelectorAll('.table-fx-canvas').length,
+        effects: document.documentElement.dataset.effects,
+      })`);
+      expect(liveReduced).toMatchObject({
+        motion: "reduced",
+        effects: "full",
+        canvases: 0,
+        webgl: "disabled",
+      });
+      await p1Page.setEmulatedMedia([
+        { name: "prefers-reduced-motion", value: "no-preference" },
+      ]);
+      await sleep(300);
+      expect(
+        await p1Page.evaluate<{ motion: string | undefined; canvases: number }>(
+          `({ motion: document.documentElement.dataset.motion, canvases: document.querySelectorAll('.table-fx-canvas').length })`,
+        ),
+      ).toEqual({ motion: "full", canvases: 1 });
 
       // Reload mid-match: presentation choices and the real board recover.
       await p1Page.goto(getEnvFlags().webUrl ?? server!.baseUrl, {
@@ -458,7 +595,7 @@ describe("Tier 4 — Production match-board presentation", () => {
       ).toBe("full");
       expect(
         await p1Page.evaluate<string | undefined>(
-          "document.documentElement.dataset.muted",
+          "document.documentElement.dataset.soundMuted",
         ),
       ).toBe("true");
       await openSettings(p1Page);
@@ -478,6 +615,7 @@ describe("Tier 4 — Production match-board presentation", () => {
       // Drive real turns until both drag-drop and tap targeting have landed.
       let dragDone = false;
       let tapDone = false;
+      let targetedDragDone = false;
       let flightSeen = false;
       let cueSeen = false;
       let logEntries = 0;
@@ -500,32 +638,78 @@ describe("Tier 4 — Production match-board presentation", () => {
           (action): action is Extract<LegalAction, { type: "play_card" }> =>
             action.type === "play_card" && action.validRows.length > 0,
         );
+        // Prefer a targeted unit for the drag regression so the test proves
+        // one target click completes the play, not a second fallback click.
+        const targetedPlay = legal.find(
+          (action): action is Extract<LegalAction, { type: "play_card" }> =>
+            action.type === "play_card" &&
+            action.validRows.length > 0 &&
+            action.requiresTarget &&
+            Boolean(action.validTargets?.length),
+        );
 
-        if (side === "p1" && play && !dragDone) {
-          const row = play.validRows[0]!;
+        if (side === "p1" && targetedPlay && !dragDone) {
+          const row = targetedPlay.validRows[0]!;
           const before = signature(sideObs);
+
+          // A drag can be cancelled with Escape before any drop. The ghost and
+          // legal-row state must disappear without sending an action.
+          await p1Page.evaluate(
+            `(() => {
+              const card = document.querySelector('[data-testid="hand-card"][data-instance-id="${targetedPlay.cardInstanceId}"]');
+              const rect = card.getBoundingClientRect();
+              card.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'mouse', button: 0, buttons: 1, clientX: rect.left + 12, clientY: rect.top + 12 }));
+              window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'mouse', button: 0, buttons: 1, clientX: rect.left + 48, clientY: rect.top - 90 }));
+            })()`,
+          );
+          await sleep(80);
+          expect(await exists(p1Page, '[data-testid="drag-ghost"]')).toBe(true);
+          expect(
+            await p1Page.evaluate<number>(
+              `document.querySelectorAll('[data-legal-row="true"]').length`,
+            ),
+          ).toBeGreaterThan(0);
+          await p1Page.evaluate(
+            `window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`,
+          );
+          await sleep(80);
+          expect(await exists(p1Page, '[data-testid="drag-ghost"]')).toBe(false);
+          expect(
+            await p1Page.evaluate<number>(
+              `document.querySelectorAll('[data-legal-row="true"]').length`,
+            ),
+          ).toBe(0);
+          expect(signature(await getObservation(p1, matchId))).toBe(before);
+
           await p1Page.dragSelector(
-            `[data-testid="hand-card"][data-instance-id="${play.cardInstanceId}"]`,
+            `[data-testid="hand-card"][data-instance-id="${targetedPlay.cardInstanceId}"]`,
             `[data-testid="row"][data-row="${row}"][data-legal-row="true"]`,
           );
           await sleep(120);
-          if (play.requiresTarget && play.validTargets?.length) {
-            await p1Page.clickSelector(
-              `[data-testid="target"][data-target-key="${targetKey(play.validTargets[0]!)}"]`,
-            );
-          }
-          if (play.requiresTarget && play.validTargets?.length) {
-            await p1Page.clickSelector(
-              `[data-testid="target"][data-target-key="${targetKey(play.validTargets[0]!)}"]`,
-            );
-          }
+          await p1Page.clickSelector(
+            `[data-testid="target"][data-target-key="${targetKey(targetedPlay.validTargets![0]!)}"]`,
+          );
           const flight = await p1Page
             .waitForSelector('[data-testid="card-flight"]', 2_500)
             .then(() => true)
             .catch(() => false);
           flightSeen = flightSeen || flight;
-          observation = await waitForObservationChange(p1, matchId, before);
+          const after = await waitForObservationChange(p1, matchId, before);
+          const boardIds = new Set(
+            (["melee", "ranged"] as const).flatMap((rowName) => [
+              ...after.p1.rows[rowName].map((card) => card.instanceId),
+              ...after.p2.rows[rowName].map((card) => card.instanceId),
+            ]),
+          );
+          expect(boardIds.has(targetedPlay.cardInstanceId)).toBe(true);
+          expect(
+            (after.p1.hand ?? []).some(
+              (card) => card.instanceId === targetedPlay.cardInstanceId,
+            ),
+          ).toBe(false);
+          observation = after;
           dragDone = true;
+          targetedDragDone = true;
           continue;
         }
 
@@ -551,6 +735,7 @@ describe("Tier 4 — Production match-board presentation", () => {
       }
 
       expect(dragDone, "drag-and-drop play did not complete").toBe(true);
+      expect(targetedDragDone, "a targeted drag did not complete with one target click").toBe(true);
       expect(tapDone, "tap-target play did not complete").toBe(true);
       expect(flightSeen, "Framer Motion card flight was not observed").toBe(true);
       expect(
@@ -598,6 +783,10 @@ describe("Tier 4 — Production match-board presentation", () => {
       expect(styledCards.total).toBeGreaterThan(0);
       expect(styledCards.framed).toBe(styledCards.total);
       expect(styledCards.labelled).toBe(styledCards.total);
+      const cardLabelPx = await p1Page.evaluate<number>(
+        `Math.min(...Array.from(document.querySelectorAll('[data-testid="card-rarity"]')).map((el) => parseFloat(getComputedStyle(el).fontSize)))`,
+      );
+      expect(cardLabelPx).toBeGreaterThanOrEqual(9.5);
 
       // Emote burst still renders and stays out of the targeting path.
       await p1Page.clickSelector(".emote-toggle");

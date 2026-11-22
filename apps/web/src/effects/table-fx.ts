@@ -103,23 +103,89 @@ function vfxColors(cue: EffectCue): [string, string] {
 }
 
 /**
- * Cheap capability probe. A browser with WebGL disabled returns null here,
- * so Three never logs a context-creation error and the table simply keeps its
- * static CSS presentation.
+ * One WebGL context for the whole client. A probe context followed by a
+ * renderer context doubles the browser's context budget; instead the first
+ * mount creates a canvas, takes its context and hands the same pair to Three.
+ * Re-mounting the effects layer moves that canvas and reuses the context.
  */
-export function webglAvailable(): boolean {
-  if (typeof document === "undefined") return false;
+interface SharedRenderer {
+  renderer: THREE.WebGLRenderer;
+  canvas: HTMLCanvasElement;
+}
+
+let sharedRenderer: SharedRenderer | null = null;
+let rendererUnavailable = false;
+let createdContextCount = 0;
+
+export function tableFxContextCount(): number {
+  return createdContextCount;
+}
+
+function acquireSharedRenderer(): SharedRenderer | null {
+  if (sharedRenderer) return sharedRenderer;
+  if (rendererUnavailable || typeof document === "undefined") return null;
+  let canvas: HTMLCanvasElement | null = null;
+  let context: WebGL2RenderingContext | WebGLRenderingContext | null = null;
   try {
-    const canvas = document.createElement("canvas");
-    const context =
-      canvas.getContext("webgl2") ??
-      canvas.getContext("webgl") ??
-      canvas.getContext("experimental-webgl");
-    if (!context) return false;
-    return true;
+    canvas = document.createElement("canvas");
+    const attributes: WebGLContextAttributes = {
+      alpha: true,
+      antialias: false,
+      depth: true,
+      premultipliedAlpha: true,
+      preserveDrawingBuffer: false,
+      powerPreference: "low-power",
+    };
+    context =
+      canvas.getContext("webgl2", attributes) ??
+      canvas.getContext("webgl", attributes);
+    if (!context) {
+      rendererUnavailable = true;
+      return null;
+    }
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      context,
+      alpha: true,
+      antialias: false,
+      powerPreference: "low-power",
+      premultipliedAlpha: true,
+    });
+    renderer.setClearColor(0x000000, 0);
+    sharedRenderer = { renderer, canvas };
+    createdContextCount += 1;
+    return sharedRenderer;
   } catch {
-    return false;
+    rendererUnavailable = true;
+    try {
+      if (context) {
+        context.getExtension("WEBGL_lose_context")?.loseContext();
+      }
+    } catch {
+      // ignore
+    }
+    sharedRenderer = null;
+    return null;
   }
+}
+
+/** Only used when construction failed after the context was acquired. */
+export function releaseSharedTableFx(): void {
+  if (!sharedRenderer) return;
+  try {
+    sharedRenderer.renderer.forceContextLoss();
+    sharedRenderer.renderer.dispose();
+  } catch {
+    // ignore
+  }
+  sharedRenderer.canvas.remove();
+  sharedRenderer = null;
+  rendererUnavailable = true;
+}
+
+function markContextLost(): void {
+  sharedRenderer = null;
+  rendererUnavailable = true;
 }
 
 /**
@@ -131,6 +197,8 @@ export function webglAvailable(): boolean {
 export class TableFxEngine {
   private readonly host: HTMLElement;
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly onUnavailable?: () => void;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.OrthographicCamera;
   private readonly ambient: THREE.Points;
@@ -151,21 +219,24 @@ export class TableFxEngine {
     if (document.hidden) this.pause();
     else this.resume();
   };
+  private readonly onContextLost = (event: Event): void => {
+    event.preventDefault();
+    this.pause();
+    markContextLost();
+    this.onUnavailable?.();
+  };
 
-  constructor(host: HTMLElement) {
+  constructor(host: HTMLElement, onUnavailable?: () => void) {
     this.host = host;
-    this.renderer = new THREE.WebGLRenderer({
-      alpha: true,
-      antialias: false,
-      powerPreference: "low-power",
-      premultipliedAlpha: true,
-    });
-    const gl = this.renderer.getContext();
-    if (!gl) throw new Error("WebGL context unavailable");
-    this.renderer.setClearColor(0x000000, 0);
+    this.onUnavailable = onUnavailable;
+    const shared = acquireSharedRenderer();
+    if (!shared) throw new Error("WebGL context unavailable");
+    this.renderer = shared.renderer;
+    this.canvas = shared.canvas;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    this.renderer.domElement.className = "table-fx-canvas";
-    host.appendChild(this.renderer.domElement);
+    this.canvas.className = "table-fx-canvas";
+    this.canvas.addEventListener("webglcontextlost", this.onContextLost);
+    host.appendChild(this.canvas);
 
     const width = Math.max(1, host.clientWidth);
     const height = Math.max(1, host.clientHeight);
@@ -391,6 +462,7 @@ export class TableFxEngine {
 
   dispose(): void {
     this.pause();
+    this.canvas.removeEventListener("webglcontextlost", this.onContextLost);
     document.removeEventListener("visibilitychange", this.onVisibility);
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();
@@ -402,7 +474,7 @@ export class TableFxEngine {
     (this.ambient.material as THREE.Material).dispose();
     this.burstMaterial.dispose();
     this.scene.clear();
-    this.renderer.dispose();
-    this.renderer.domElement.remove();
+    // The renderer and its single context stay alive for the next mount.
+    this.canvas.remove();
   }
 }

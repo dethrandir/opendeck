@@ -1,9 +1,8 @@
-import { getPresentationSettings, prefersReducedMotion } from "./presentation.js";
+import { getMotionAllowed } from "./presentation.js";
 
 export function canTiltCard(pointerType: string | undefined): boolean {
   if (pointerType === "touch") return false;
-  if (prefersReducedMotion()) return false;
-  return getPresentationSettings().effects === "full";
+  return getMotionAllowed();
 }
 
 /**

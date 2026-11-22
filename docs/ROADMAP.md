@@ -6,7 +6,9 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 
 **Verified 2026-11-22 — Task 1 browser slice:** `@opendeck/web` now provides cookie-authenticated sign-in, invite/pending registration, lobby, preset decks, create/join/ready, a responsive two-player board with mulligan, legal row/target actions, pass, rounds, results and refresh recovery. `pnpm test:e2e:web` drives two independent browser players through a real match and a mid-match reload. Details and limitations are in `README.md` and `.superpowers/sdd/2026-11-22-playable-game/task-1-report.md`.
 
-**Verified 2026-11-22 — Task 2 match-board presentation:** the table now has four distinct static rarity frames with foil/tilt, Framer Motion card flight, pointer drag-and-drop plus tap targeting, a transparent Three.js ambient/particle layer, locally synthesized Web Audio SFX with overlapping voices and optional Howler card clips, animated emote bubbles and battle log, and persisted **Sound** / **Particles & motion** settings. Low effects removes every particle while keeping frame silhouettes, labels and controls; `prefers-reduced-motion` starts at low effects; WebGL and audio failures degrade silently. Details are in `.superpowers/sdd/2026-11-22-playable-game/task-2-effects-report.md`.
+**Verified 2026-11-22 — Task 2 match-board presentation:** the table now has four distinct static rarity frames with foil/tilt, Framer Motion card flight, pointer drag-and-drop plus tap targeting, a transparent Three.js ambient/particle layer, locally synthesized Web Audio SFX with overlapping voices and optional Howler card clips, animated emote bubbles and battle log, and persisted **Sound**, **Emote art** and **Particles & motion** settings. Low effects removes every particle, Framer/CSS match motion and emote flash while keeping frame silhouettes, labels and controls; a live `prefers-reduced-motion` change is observed without reload; WebGL and audio failures degrade silently; the Three.js layer reuses one context across remounts. Details are in `.superpowers/sdd/2026-11-22-playable-game/task-2-effects-report.md`.
+
+**Verified 2026-11-22 — Task 2 spectator slice:** the lobby lists live tables and accepts a room code to watch. A signed-in spectator keeps the spectator role across refresh/reconnect, sees a read-only waiting room and match HUD with both hands hidden and no pass, end-turn, deck or rematch controls, receives the live board, battle log and reactions, can mute, and exits without changing readiness or an active match. A refused active-player leave now keeps the room code and board for recovery instead of detaching the only way back. `pnpm test:e2e:web` drives two players and an independent third spectator through the real browser flow. Details are in `.superpowers/sdd/2026-11-22-playable-game/task-2-spectator-report.md`.
 
 ## Faz 0 — Repo Foundation, Docs & Starter Content Pack
 - [x] Game Design, Content Pack Spec, Architecture & API docs
@@ -48,9 +50,9 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 - [x] Three.js transparent WebGL VFX & ambient table layer (toggleable for low-end devices)
 - [x] Four distinct rarity frames and glint/particle treatments, with readable static variants for reduced motion
 - [x] Howler/WebAudio engine (overlapping card voice lines + spammable emote SFX)
-- [ ] Clash Royale emote drawer + Mute opponent toggle + Animated Match Log + Spectator HUD
+- [x] Clash Royale emote drawer + Mute opponent toggle + Animated Match Log + Spectator HUD
   - [x] Emote drawer, animated bubbles with per-tone effects, persisted mute and animated match log
-  - [ ] Spectator HUD
+  - [x] Spectator HUD (lobby live tables, read-only board/log, private hands, reactions, refresh-safe role, clean exit)
 - [ ] Deck Builder (leader selector, provision and skilled-unit slot counters, tag/rarity search, card preview)
 - [ ] User Stats & Profile Panel (win rate, streaks, top cards, rivalries, match history)
 

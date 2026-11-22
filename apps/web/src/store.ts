@@ -15,12 +15,7 @@ import type {
   WsServerFrame,
 } from "@opendeck/shared";
 import { api, ApiError } from "./api.js";
-import { audioEngine } from "./effects/audio.js";
-import {
-  applyPresentationDocumentState,
-  getPresentationSettings,
-  togglePresentationMuted,
-} from "./effects/presentation.js";
+import { getPresentationSettings } from "./effects/presentation.js";
 import {
   findSelection,
   pendingActionHasOwnEvent,
@@ -105,7 +100,6 @@ interface AppState {
   selection: Selection | null;
   actionPending: boolean;
   roomBusy: boolean;
-  muted: boolean;
   emoteBubbles: EmoteBubble[];
 
   boot(): Promise<void>;
@@ -136,7 +130,6 @@ interface AppState {
   submitActionViaRest(action: MatchActionInput, matchId: string): Promise<void>;
   selectSelection(selection: Selection | null): void;
   sendEmote(emoteId: string): void;
-  toggleMute(): void;
   dismissEmote(id: string): void;
   dismissNotice(): void;
   notify(kind: Notice["kind"], message: string): void;
@@ -304,8 +297,14 @@ export const useAppStore = create<AppState>()((set, get) => {
         return;
       }
       case "match:emote": {
-        if (!get().room || !get().observation) return;
-        if (get().muted) return;
+        const observation = get().observation;
+        if (!get().room || !observation) return;
+        if (
+          getPresentationSettings().emotesMuted &&
+          frame.side !== observation.viewerSide
+        ) {
+          return;
+        }
         const bubble: EmoteBubble = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
           side: frame.side,
@@ -535,7 +534,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     selection: null,
     actionPending: false,
     roomBusy: false,
-    muted: getPresentationSettings().muted,
     emoteBubbles: [],
 
     boot: async () => {
@@ -958,12 +956,6 @@ export const useAppStore = create<AppState>()((set, get) => {
         emoteId,
       });
       if (!sent) notify("error", "Emotes are offline while reconnecting.");
-    },
-
-    toggleMute: () => {
-      const next = togglePresentationMuted();
-      set({ muted: next.muted });
-      audioEngine.syncMuted();
     },
 
     dismissEmote: (id) => {

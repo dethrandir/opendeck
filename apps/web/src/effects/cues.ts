@@ -349,3 +349,45 @@ export function newestSeq(events: MatchEvent[]): number {
 
 /** Cues are cheap; a short cap keeps a spam burst from flooding the layer. */
 export const MAX_LIVE_CUES = 16;
+
+/**
+ * Per-match cursor for presentation cues. The first call for a match treats
+ * the supplied events as on-screen history; only later event sequences can
+ * produce effects. A new match id starts a new cursor, so a reload never
+ * replays old sounds or spends reveal budget on earlier hidden draws.
+ */
+export class CueTimeline {
+  private matchId: string | null = null;
+  private lastSeq: number | null = null;
+
+  get activeMatchId(): string | null {
+    return this.matchId;
+  }
+
+  reset(): void {
+    this.matchId = null;
+    this.lastSeq = null;
+  }
+
+  take(
+    observation: MatchObservation | null,
+    events: MatchEvent[],
+    cards: CardDefinitionIndex,
+  ): EffectCue[] {
+    const nextMatchId = observation?.matchId ?? null;
+    if (this.matchId !== nextMatchId) {
+      this.matchId = nextMatchId;
+      this.lastSeq = newestSeq(events);
+      return [];
+    }
+    if (this.lastSeq === null) {
+      this.lastSeq = newestSeq(events);
+      return [];
+    }
+    const cutoff = this.lastSeq;
+    const fresh = events.filter((event) => event.seq > cutoff);
+    if (fresh.length === 0) return [];
+    this.lastSeq = Math.max(cutoff, newestSeq(fresh));
+    return deriveEffectCues(fresh, observation, cards);
+  }
+}

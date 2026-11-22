@@ -5,7 +5,7 @@ import type {
   StatusMap,
   TargetSpec,
 } from "@opendeck/shared";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   Ban,
   Eye,
@@ -21,6 +21,7 @@ import {
   rarityStyleVars,
 } from "../effects/rarity.js";
 import { applyCardTilt, resetCardTilt } from "../effects/foil.js";
+import { useMotionAllowed } from "../effects/presentation.js";
 
 function statusList(statuses: StatusMap): Array<{ label: string; icon: string }> {
   const out: Array<{ label: string; icon: string }> = [];
@@ -150,14 +151,14 @@ export function HandCard({
       <span className="card-power">{power}</span>
       <span className="card-provision">{card.provision}</span>
       <span className="card-copy">
+        <span className="card-rarity" data-testid="card-rarity">
+          {rarity.label}
+        </span>
         <span className="card-name">{card.name}</span>
         <span className="card-ability">{card.ability.name}</span>
       </span>
       <span className="card-foot">
         <span className="card-type">{card.type === "special" ? "Special" : card.row ?? card.type}</span>
-        <span className="card-rarity" data-testid="card-rarity">
-          {rarity.label}
-        </span>
         <span className="card-trigger">{card.ability.trigger}</span>
       </span>
     </button>
@@ -181,16 +182,16 @@ export function BoardCardView({
 }) {
   const statuses = statusList(card.statuses);
   const rarity = rarityPresentation(card.rarity);
-  const reducedMotion = useReducedMotion();
+  const motionAllowed = useMotionAllowed();
   return (
     <motion.div
-      layout={!reducedMotion}
-      initial={reducedMotion ? undefined : { opacity: 0, y: -7, scale: 0.96 }}
+      layout={motionAllowed}
+      initial={motionAllowed ? { opacity: 0, y: -7, scale: 0.96 } : undefined}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={
-        reducedMotion
-          ? { duration: 0 }
-          : { duration: 0.26, ease: [0.2, 0.8, 0.2, 1] }
+        motionAllowed
+          ? { duration: 0.26, ease: [0.2, 0.8, 0.2, 1] }
+          : { duration: 0 }
       }
       className={[
         "board-card",

@@ -3,9 +3,8 @@ import type { MatchEvent, MatchObservation } from "@opendeck/shared";
 import { audioEngine, cardVoiceUrl, emoteSoundKey } from "./audio.js";
 import { assetUrl } from "../game.js";
 import {
-  deriveEffectCues,
+  CueTimeline,
   MAX_LIVE_CUES,
-  newestSeq,
   type CardDefinitionIndex,
   type EffectCue,
 } from "./cues.js";
@@ -17,7 +16,7 @@ function playCue(
   cards: CardDefinitionIndex,
   batchScale: number,
 ): void {
-  if (getPresentationSettings().muted) return;
+  if (getPresentationSettings().soundMuted) return;
   const card = cue.cardId ? cards[cue.cardId] : undefined;
   if (cue.voiceTrigger) {
     const url = cardVoiceUrl(cue.cardId ?? "", card, cue.voiceTrigger);
@@ -37,26 +36,16 @@ export function useMatchEffectCues(
   cards: CardDefinitionIndex,
 ): EffectCue[] {
   const [cues, setCues] = useState<EffectCue[]>([]);
-  const lastSeqRef = useRef<number | null>(null);
-  const matchRef = useRef<string | null>(null);
+  const timelineRef = useRef<CueTimeline | null>(null);
+  if (timelineRef.current === null) timelineRef.current = new CueTimeline();
 
   useEffect(() => {
-    const matchId = observation?.matchId ?? null;
-    if (matchRef.current !== matchId) {
-      matchRef.current = matchId;
-      lastSeqRef.current = newestSeq(events);
+    const previousMatch = timelineRef.current!.activeMatchId;
+    const derived = timelineRef.current!.take(observation, events, cards);
+    if (previousMatch !== (observation?.matchId ?? null)) {
       setCues([]);
       return;
     }
-    if (lastSeqRef.current === null) {
-      lastSeqRef.current = newestSeq(events);
-      return;
-    }
-    const cutoff = lastSeqRef.current;
-    const fresh = events.filter((event) => event.seq > cutoff);
-    if (fresh.length === 0) return;
-    lastSeqRef.current = Math.max(cutoff, newestSeq(fresh));
-    const derived = deriveEffectCues(fresh, observation, cards);
     if (derived.length === 0) return;
     setCues((previous) => [...previous, ...derived].slice(-MAX_LIVE_CUES));
     // A row-wide effect can produce several damage/destroy events in one
@@ -85,7 +74,7 @@ export function useAudioUnlock(): void {
 }
 
 function playEmoteSound(emote: EmoteWithPack | undefined): void {
-  if (!emote || getPresentationSettings().muted) return;
+  if (!emote || getPresentationSettings().soundMuted) return;
   if (emote.sfx) {
     const url = assetUrl(emote.packId, emote.sfx);
     if (audioEngine.playVoice(url, 0.6)) return;

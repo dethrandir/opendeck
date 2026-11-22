@@ -1,6 +1,9 @@
 import { Howl } from "howler";
 import { assetUrl } from "../game.js";
-import { getPresentationSettings } from "./presentation.js";
+import {
+  getPresentationSettings,
+  updatePresentationSettings,
+} from "./presentation.js";
 
 export type SfxKey =
   | "card:play"
@@ -198,7 +201,7 @@ export function cardVoiceUrl(
   return assetUrl(packId, relative);
 }
 
-export type AudioAvailability = "ready" | "unavailable" | "muted";
+export type AudioAvailability = "ready" | "unavailable" | "muted" | "suspended";
 
 type AudioContextCtor = typeof AudioContext;
 
@@ -267,7 +270,7 @@ class TableAudioEngine {
     try {
       const ctx = new Ctor();
       const master = ctx.createGain();
-      master.gain.value = getPresentationSettings().muted ? 0 : this.volume;
+      master.gain.value = getPresentationSettings().soundMuted ? 0 : this.volume;
       master.connect(ctx.destination);
       this.ctx = ctx;
       this.master = master;
@@ -281,17 +284,25 @@ class TableAudioEngine {
   }
 
   private publishState(): void {
-    const muted = getPresentationSettings().muted;
+    const muted = getPresentationSettings().soundMuted;
     if (this.unavailable || !audioContextCtor()) {
       setDocumentAudioState("unavailable");
       return;
     }
-    setDocumentAudioState(muted ? "muted" : "ready");
+    if (muted) {
+      setDocumentAudioState("muted");
+      return;
+    }
+    // A created-but-suspended context is not a working audio path. Report it
+    // honestly so the browser regression only claims "ready" after a gesture.
+    setDocumentAudioState(
+      this.ctx && this.ctx.state === "running" ? "ready" : "suspended",
+    );
   }
 
   /** Must be called after the settings toggle changes. */
   syncMuted(): void {
-    const muted = getPresentationSettings().muted;
+    const muted = getPresentationSettings().soundMuted;
     if (this.master && this.ctx) {
       try {
         this.master.gain.setTargetAtTime(
@@ -316,7 +327,7 @@ class TableAudioEngine {
   /** Synthesized SFX. Returns true when at least one layer was scheduled. */
   play(key: string, gainScale = 1): boolean {
     if (!this.unlocked) return false;
-    if (getPresentationSettings().muted) return false;
+    if (getPresentationSettings().soundMuted) return false;
     const ctx = this.ensureContext();
     if (!ctx || !this.master) return false;
     if (ctx.state === "suspended") {
@@ -338,7 +349,7 @@ class TableAudioEngine {
 
   /** Full-length pack clip via Howler; no-op if the card has no clip. */
   playVoice(url: string | null, volume = 0.7): boolean {
-    if (!url || !this.unlocked || getPresentationSettings().muted) return false;
+    if (!url || !this.unlocked || getPresentationSettings().soundMuted) return false;
     if (!this.available) return false;
     try {
       const howl = new Howl({
@@ -452,3 +463,9 @@ class TableAudioEngine {
 }
 
 export const audioEngine = new TableAudioEngine();
+
+/** Sound is deliberately separate from the opponent-emote art toggle. */
+export function setSoundMuted(muted: boolean): void {
+  updatePresentationSettings({ soundMuted: muted });
+  audioEngine.syncMuted();
+}

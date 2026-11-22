@@ -39,10 +39,29 @@ export interface CardDragOptions {
 const DRAG_THRESHOLD = 8;
 const CLICK_SUPPRESSION_MS = 320;
 
-function parseTargetKey(key: string | null): TargetSpec | null {
-  if (!key) return null;
-  if (key.startsWith("row:")) {
-    const [, side, row] = key.split(":");
+/**
+ * Decode the attributes the app puts on a target control. Exported so the
+ * legal-action mapping can be unit tested without a DOM.
+ */
+export function parseTargetAttributes(
+  targetKey: string | null | undefined,
+  targetSide?: string | null,
+  targetRow?: string | null,
+): TargetSpec | null {
+  if (!targetKey) return null;
+  if (targetKey.startsWith("unit:")) {
+    const instanceId = targetKey.slice("unit:".length);
+    if (
+      instanceId.length > 0 &&
+      (targetSide === "p1" || targetSide === "p2") &&
+      (targetRow === "melee" || targetRow === "ranged")
+    ) {
+      return { kind: "unit", instanceId, side: targetSide, row: targetRow };
+    }
+    return null;
+  }
+  if (targetKey.startsWith("row:")) {
+    const [, side, row] = targetKey.split(":");
     if ((side === "p1" || side === "p2") && (row === "melee" || row === "ranged")) {
       return { kind: "row", side, row };
     }
@@ -52,22 +71,11 @@ function parseTargetKey(key: string | null): TargetSpec | null {
 
 function parseTargetElement(element: HTMLElement | null): TargetSpec | null {
   if (!element) return null;
-  const key = element.dataset.targetKey ?? null;
-  if (!key) return null;
-  if (key.startsWith("unit:")) {
-    const instanceId = key.slice("unit:".length);
-    const side = element.dataset.targetSide;
-    const row = element.dataset.targetRow;
-    if (
-      instanceId.length > 0 &&
-      (side === "p1" || side === "p2") &&
-      (row === "melee" || row === "ranged")
-    ) {
-      return { kind: "unit", instanceId, side, row };
-    }
-    return null;
-  }
-  return parseTargetKey(key);
+  return parseTargetAttributes(
+    element.dataset.targetKey,
+    element.dataset.targetSide,
+    element.dataset.targetRow,
+  );
 }
 
 /**
@@ -110,7 +118,7 @@ export function useCardDrag(options: CardDragOptions): {
 } {
   const [drag, setDrag] = useState<CardDragState | null>(null);
   const originRef = useRef<DragOrigin | null>(null);
-  const lastDragEndRef = useRef(0);
+  const lastDragEndRef = useRef(Number.NEGATIVE_INFINITY);
   const optionsRef = useRef(options);
   optionsRef.current = options;
 
@@ -181,13 +189,36 @@ export function useCardDrag(options: CardDragOptions): {
       setDrag(null);
     }
 
+    function abortDrag(): void {
+      const origin = originRef.current;
+      if (!origin) return;
+      originRef.current = null;
+      if (origin.active) {
+        lastDragEndRef.current = performance.now();
+        optionsRef.current.onDragCancel();
+      }
+      setDrag(null);
+    }
+
+    function onKeyDown(event: KeyboardEvent): void {
+      if (event.key !== "Escape") return;
+      if (originRef.current) {
+        event.preventDefault();
+        abortDrag();
+      }
+    }
+
     window.addEventListener("pointermove", onMove, { passive: false });
     window.addEventListener("pointerup", finish);
     window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("blur", abortDrag);
     return () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", finish);
       window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("blur", abortDrag);
     };
   }, []);
 

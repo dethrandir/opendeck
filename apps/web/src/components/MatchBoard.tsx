@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import type {
   BoardRow,
   LegalAction,
@@ -52,6 +52,8 @@ import {
 } from "../effects/useMatchEffects.js";
 import {
   applyPresentationDocumentState,
+  updatePresentationSettings,
+  useMotionAllowed,
   usePresentationSettings,
 } from "../effects/presentation.js";
 import { audioEngine } from "../effects/audio.js";
@@ -739,7 +741,7 @@ function EventLog({
   cards: ReturnType<typeof useAppStore.getState>["cards"];
   viewerSide: ViewerSide;
 }) {
-  const reducedMotion = useReducedMotion();
+  const motionAllowed = useMotionAllowed();
   const items = useMemo(
     () =>
       events
@@ -768,14 +770,14 @@ function EventLog({
             {items.map(({ event, text }) => (
               <motion.li
                 key={event.seq}
-                layout={!reducedMotion}
-                initial={reducedMotion ? undefined : { opacity: 0, x: -12 }}
+                layout={motionAllowed}
+                initial={motionAllowed ? { opacity: 0, x: -12 } : undefined}
                 animate={{ opacity: 1, x: 0 }}
-                exit={reducedMotion ? undefined : { opacity: 0, x: 8 }}
+                exit={motionAllowed ? { opacity: 0, x: 8 } : undefined}
                 transition={
-                  reducedMotion
-                    ? { duration: 0 }
-                    : { duration: 0.24, ease: [0.2, 0.8, 0.2, 1] }
+                  motionAllowed
+                    ? { duration: 0.24, ease: [0.2, 0.8, 0.2, 1] }
+                    : { duration: 0 }
                 }
                 className={`log-${eventTone(event)}`}
                 data-seq={event.seq}
@@ -799,27 +801,26 @@ function EmoteRail({
   emoteBubbles: ReturnType<typeof useAppStore.getState>["emoteBubbles"];
 }) {
   const emotes = useAppStore((state) => state.emotes);
-  const muted = useAppStore((state) => state.muted);
-  const toggleMute = useAppStore((state) => state.toggleMute);
+  const emotesMuted = usePresentationSettings().emotesMuted;
   const sendEmote = useAppStore((state) => state.sendEmote);
   const emotesById = Object.fromEntries(emotes.map((emote) => [emote.id, emote]));
   const [open, setOpen] = useState(false);
   const viewerSide = observation.viewerSide;
-  const reducedMotion = useReducedMotion();
+  const motionAllowed = useMotionAllowed();
   const opponentBubble = [...emoteBubbles]
     .reverse()
     .find((bubble) => bubble.side !== viewerSide);
 
   return (
     <>
-      {opponentBubble ? (
+      {opponentBubble && motionAllowed ? (
         <motion.span
           key={`flash-${opponentBubble.id}`}
           className="emote-flash"
           aria-hidden="true"
-          initial={reducedMotion ? { opacity: 0 } : { opacity: 0.55 }}
+          initial={{ opacity: 0.55 }}
           animate={{ opacity: 0 }}
-          transition={reducedMotion ? { duration: 0 } : { duration: 0.9 }}
+          transition={{ duration: 0.9 }}
         />
       ) : null}
       <div className="emote-bubbles" aria-live="polite">
@@ -830,22 +831,22 @@ function EmoteRail({
             const fromOpponent = bubble.side !== viewerSide;
             return (
               <motion.span
-                layout={!reducedMotion}
+                layout={motionAllowed}
                 initial={
-                  reducedMotion
-                    ? { opacity: 1 }
-                    : { opacity: 0, scale: 0.55, rotate: fromOpponent ? -5 : 4, y: 14 }
+                  motionAllowed
+                    ? { opacity: 0, scale: 0.55, rotate: fromOpponent ? -5 : 4, y: 14 }
+                    : { opacity: 1 }
                 }
                 animate={{ opacity: 1, scale: 1, rotate: 0, y: 0 }}
                 exit={
-                  reducedMotion
-                    ? { opacity: 0 }
-                    : { opacity: 0, scale: 0.85, y: -8 }
+                  motionAllowed
+                    ? { opacity: 0, scale: 0.85, y: -8 }
+                    : { opacity: 0 }
                 }
                 transition={
-                  reducedMotion
-                    ? { duration: 0 }
-                    : { type: "spring", stiffness: 380, damping: 24 }
+                  motionAllowed
+                    ? { type: "spring", stiffness: 380, damping: 24 }
+                    : { duration: 0 }
                 }
                 className={`emote-bubble ${fromOpponent ? "from-opponent" : "from-you"}`}
                 data-testid="emote-bubble"
@@ -871,11 +872,14 @@ function EmoteRail({
                 <button
                   type="button"
                   className="icon-button is-small"
-                  aria-label={muted ? "Unmute emotes" : "Mute emotes"}
-                  title={muted ? "Unmute emotes" : "Mute emotes"}
-                  onClick={toggleMute}
+                  aria-label={emotesMuted ? "Show emotes" : "Mute emotes"}
+                  title={emotesMuted ? "Show emotes" : "Mute emotes"}
+                  aria-pressed={emotesMuted}
+                  onClick={() =>
+                    updatePresentationSettings({ emotesMuted: !emotesMuted })
+                  }
                 >
-                  {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                  {emotesMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
                 </button>
                 <button
                   type="button"
@@ -1002,15 +1006,12 @@ export function MatchBoard({ observation }: { observation: MatchObservation }) {
     !observation[ownSide!].passed;
 
   const presentation = usePresentationSettings();
-  const reducedMotion = useReducedMotion();
+  const motionAllowed = useMotionAllowed();
   const cues = useMatchEffectCues(observation, events, cards);
   const emotes = useAppStore((state) => state.emotes);
   useEmoteSounds(emoteBubbles, emotes);
   useAudioUnlock();
-  const { flights, completeFlight } = useCardFlights(
-    observation,
-    presentation.effects === "full" && !reducedMotion,
-  );
+  const { flights, completeFlight } = useCardFlights(observation, motionAllowed);
 
   const { drag, beginDrag, wasDraggedRecently } = useCardDrag({
     enabled: Boolean(ownSide) && myTurn && !actionPending,
@@ -1026,7 +1027,7 @@ export function MatchBoard({ observation }: { observation: MatchObservation }) {
 
   useEffect(() => {
     audioEngine.syncMuted();
-  }, [presentation.muted]);
+  }, [presentation.soundMuted]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -1298,7 +1299,7 @@ export function MatchBoard({ observation }: { observation: MatchObservation }) {
                     {hand.length} cards · {ownState?.deckCount ?? 0} in deck
                   </small>
                 </span>
-                {drag ? (
+                {drag && selection && (activeTargets.length > 0 || selectionValidRows(selection).length > 0) ? (
                   <span className="selection-note drag-note" data-testid="drag-hint">
                     <Target size={13} />
                     Release on a highlighted row or target
@@ -1415,7 +1416,7 @@ export function MatchBoard({ observation }: { observation: MatchObservation }) {
               rotate: 2.5,
             }}
             exit={{ opacity: 0 }}
-            transition={{ duration: reducedMotion ? 0 : 0.46, ease: [0.2, 0.8, 0.2, 1] }}
+            transition={{ duration: motionAllowed ? 0.46 : 0, ease: [0.2, 0.8, 0.2, 1] }}
             onAnimationComplete={() => completeFlight(flight.id)}
           >
             {flight.artUrl ? <img src={flight.artUrl} alt="" draggable={false} /> : null}

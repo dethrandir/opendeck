@@ -5704,20 +5704,28 @@ a {
 .board-rarity {
   color: var(--rarity-primary, #9fc2ad);
   font-family: var(--font-data);
-  font-size: 0.46rem;
-  letter-spacing: 0.06em;
+  font-size: clamp(0.6rem, 1.05vw, 0.72rem);
+  letter-spacing: 0.03em;
   text-transform: uppercase;
   white-space: nowrap;
 }
 
-.card-foot .card-rarity {
-  flex: 1;
-  text-align: center;
+.card-copy .card-rarity {
+  display: inline-block;
+  width: max-content;
+  margin-bottom: 0.08rem;
+  padding: 0.05rem 0.24rem;
+  border-left: 2px solid var(--rarity-primary, #9fc2ad);
+  background: rgba(5, 11, 9, 0.78);
+  line-height: 1.1;
+  text-shadow: 0 1px 2px #000;
 }
 
 .card-foot .card-type,
 .card-foot .card-trigger {
-  flex: none;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .board-rarity {
@@ -5728,14 +5736,14 @@ a {
   bottom: 2px;
   overflow: hidden;
   color: var(--rarity-primary, #9fc2ad);
-  font-size: 0.4rem;
-  letter-spacing: 0.05em;
+  font-size: clamp(0.6rem, 1vw, 0.72rem);
+  letter-spacing: 0.02em;
   text-align: center;
   text-shadow: 0 1px 2px #000;
 }
 
 .board-card-name {
-  bottom: 11px;
+  bottom: 15px;
 }
 
 /* Framer Motion card flight ghost and drag ghost */
@@ -6051,16 +6059,28 @@ a {
 }
 
 [data-motion="reduced"] .turn-gem,
+[data-motion="low"] .turn-gem,
 [data-motion="reduced"] .rarity-epic .rarity-frame::after,
-[data-motion="reduced"] .rarity-legendary .rarity-frame::after {
+[data-motion="low"] .rarity-epic .rarity-frame::after,
+[data-motion="reduced"] .rarity-legendary .rarity-frame::after,
+[data-motion="low"] .rarity-legendary .rarity-frame::after {
   animation: none;
 }
 
 [data-motion="reduced"] .card,
+[data-motion="low"] .card,
 [data-motion="reduced"] .switch-knob,
+[data-motion="low"] .switch-knob,
 [data-motion="reduced"] .switch-track,
-[data-motion="reduced"] .foil-sheen {
+[data-motion="low"] .switch-track,
+[data-motion="reduced"] .foil-sheen,
+[data-motion="low"] .foil-sheen {
   transition: none;
+}
+
+[data-effects="low"] .emote-flash,
+[data-motion="low"] .emote-flash {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -6157,7 +6177,7 @@ a {
   z-index: 5;
   color: var(--text-soft);
   font-family: var(--font-data);
-  font-size: 0.44rem;
+  font-size: 0.58rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -6173,21 +6193,28 @@ a {
   z-index: 130;
 }
 
-/* Keep three footer labels readable on the narrowest hand card. */
+/* Keep the two footer labels readable on the narrowest hand card. */
 .card-foot {
-  gap: 0.1rem;
+  gap: 0.24rem;
   font-size: 0.44rem;
   letter-spacing: 0.03em;
 }
 
 .card-foot .card-type,
-.card-foot .card-rarity,
 .card-foot .card-trigger {
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.card-foot .card-rarity {
-  font-size: 0.42rem;
+/* Low effects also removes the remaining match-screen CSS animations. */
+[data-motion="low"] .target-ring,
+[data-motion="reduced"] .target-ring,
+[data-motion="low"] .mulligan-overlay,
+[data-motion="reduced"] .mulligan-overlay,
+[data-motion="low"] .result-backdrop,
+[data-motion="reduced"] .result-backdrop,
+[data-motion="low"] .emote-bubble,
+[data-motion="reduced"] .emote-bubble,
+[data-motion="low"] .notice-toast,
+[data-motion="reduced"] .notice-toast {
+  animation: none;
 }

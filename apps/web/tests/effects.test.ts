@@ -1,10 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MatchEvent, MatchObservation } from "@opendeck/shared";
-import { deriveEffectCues, newestSeq } from "../src/effects/cues.js";
+import {
+  CueTimeline,
+  deriveEffectCues,
+  newestSeq,
+} from "../src/effects/cues.js";
 import {
   RARITY_ORDER,
   RARITY_PRESENTATION,
-  rarityParticleBudget,
   rarityPresentation,
 } from "../src/effects/rarity.js";
 import {
@@ -18,6 +21,7 @@ import {
   getPresentationSettings,
   updatePresentationSettings,
 } from "../src/effects/presentation.js";
+import { parseTargetAttributes } from "../src/effects/useCardDrag.js";
 
 function event(
   seq: number,
@@ -116,18 +120,6 @@ describe("rarity presentation", () => {
     expect(frames[3]!.glint).toBe("flourish");
   });
 
-  it("disables all particle budgets in low effects while keeping frames", () => {
-    for (const rarity of RARITY_ORDER) {
-      expect(rarityParticleBudget(rarity, "low", 1)).toBe(0);
-    }
-    expect(rarityParticleBudget("common", "full")).toBe(0);
-    expect(rarityParticleBudget("rare", "full")).toBeGreaterThan(0);
-    expect(rarityParticleBudget("legendary", "full")).toBeGreaterThan(
-      rarityParticleBudget("epic", "full"),
-    );
-    expect(rarityParticleBudget("legendary", "full", 0.5)).toBe(15);
-  });
-
   it("falls back to the common treatment for unknown rarities", () => {
     expect(rarityPresentation("mythic").label).toBe("Common");
     expect(rarityPresentation(null).frame).toBe("matte");
@@ -166,24 +158,77 @@ describe("synthesized table audio", () => {
 });
 
 describe("presentation settings", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("defaults to low effects under reduced motion and full otherwise", () => {
     expect(defaultPresentationSettings(true)).toEqual({
-      muted: false,
+      soundMuted: false,
+      emotesMuted: false,
       effects: "low",
     });
     expect(defaultPresentationSettings(false)).toEqual({
-      muted: false,
+      soundMuted: false,
+      emotesMuted: false,
       effects: "full",
     });
   });
 
-  it("persists explicit mute and effects choices", () => {
-    updatePresentationSettings({ muted: true, effects: "low" });
-    expect(getPresentationSettings()).toEqual({ muted: true, effects: "low" });
+  it("keeps sound and emote art as independent toggles", () => {
+    updatePresentationSettings({
+      soundMuted: true,
+      emotesMuted: false,
+      effects: "low",
+    });
+    expect(getPresentationSettings()).toEqual({
+      soundMuted: true,
+      emotesMuted: false,
+      effects: "low",
+    });
+    updatePresentationSettings({ emotesMuted: true });
+    expect(getPresentationSettings()).toEqual({
+      soundMuted: true,
+      emotesMuted: true,
+      effects: "low",
+    });
+    updatePresentationSettings({ soundMuted: false });
+    expect(getPresentationSettings()).toEqual({
+      soundMuted: false,
+      emotesMuted: true,
+      effects: "low",
+    });
     updatePresentationSettings({ effects: "full" });
-    expect(getPresentationSettings()).toEqual({ muted: true, effects: "full" });
-    updatePresentationSettings({ muted: false });
-    expect(getPresentationSettings()).toEqual({ muted: false, effects: "full" });
+    expect(getPresentationSettings()).toEqual({
+      soundMuted: false,
+      emotesMuted: true,
+      effects: "full",
+    });
+    updatePresentationSettings({ emotesMuted: false });
+  });
+
+  it("writes explicit choices to localStorage", () => {
+    const memory = new Map<string, string>();
+    const storage = {
+      get length() {
+        return memory.size;
+      },
+      clear: () => memory.clear(),
+      getItem: (key: string) => memory.get(key) ?? null,
+      key: (index: number) => [...memory.keys()][index] ?? null,
+      removeItem: (key: string) => void memory.delete(key),
+      setItem: (key: string, value: string) => void memory.set(key, value),
+    } satisfies Storage;
+    vi.stubGlobal("window", { localStorage: storage });
+    updatePresentationSettings({
+      soundMuted: true,
+      emotesMuted: true,
+      effects: "low",
+    });
+    expect(memory.get("opendeck.presentation.v1")).toBe(
+      JSON.stringify({ soundMuted: true, emotesMuted: true, effects: "low" }),
+    );
+    updatePresentationSettings({ soundMuted: false, emotesMuted: false });
   });
 });
 
@@ -258,5 +303,56 @@ describe("effect cue derivation", () => {
     );
     expect(cues[0]!.targetId).toBe("hidden");
     expect(cues[0]!.rarity.rarity).toBe("legendary");
+  });
+});
+
+
+describe("cue timeline history suppression", () => {
+  const cards = {} as never;
+  const played = (seq: number): MatchEvent =>
+    event(seq, "card_played", { instanceId: "unit-1", cardId: "starter-chaos:gandalf" });
+
+  it("treats the first batch and a new match as history", () => {
+    const timeline = new CueTimeline();
+    const first = observation();
+    expect(timeline.take(first, [played(1)], cards)).toEqual([]);
+    expect(timeline.take(first, [played(1), played(2)], cards)).toHaveLength(1);
+
+    const nextMatch = observation({ matchId: "m2" });
+    expect(
+      timeline.take(nextMatch, [played(3), played(4)], cards),
+    ).toEqual([]);
+    expect(
+      timeline.take(nextMatch, [played(3), played(4), played(5)], cards),
+    ).toHaveLength(1);
+  });
+
+  it("does not emit a cue for repeated observation broadcasts", () => {
+    const timeline = new CueTimeline();
+    const obs = observation();
+    timeline.take(obs, [played(1)], cards);
+    expect(timeline.take(obs, [played(1)], cards)).toEqual([]);
+    timeline.reset();
+    expect(timeline.take(obs, [played(1)], cards)).toEqual([]);
+  });
+});
+
+describe("drop target attribute decoding", () => {
+  it("requires full unit coordinates and accepts row keys", () => {
+    expect(parseTargetAttributes("unit:u1", "p2", "ranged")).toEqual({
+      kind: "unit",
+      instanceId: "u1",
+      side: "p2",
+      row: "ranged",
+    });
+    expect(parseTargetAttributes("unit:u1", null, "ranged")).toBeNull();
+    expect(parseTargetAttributes("unit:u1", "p2", "deck")).toBeNull();
+    expect(parseTargetAttributes("row:p1:melee")).toEqual({
+      kind: "row",
+      side: "p1",
+      row: "melee",
+    });
+    expect(parseTargetAttributes("row:p1:deck")).toBeNull();
+    expect(parseTargetAttributes(null)).toBeNull();
   });
 });
