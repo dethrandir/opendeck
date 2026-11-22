@@ -558,6 +558,111 @@ export class MatchOrchestrator {
     }
   }
 
+  /**
+   * Explicitly leave a room. Unlike an unexpected socket close, this clears a
+   * waiting seat and readiness so another player's next action cannot pull the
+   * leaver back into the table or start a match they abandoned.
+   */
+  leaveRoomForUser(code: string, user: UserRow): RoomState | null {
+    const normalized = code.toUpperCase();
+    const entry = this.rooms.get(normalized);
+    if (!entry) {
+      this.detachUserFromRoom(normalized, user.id);
+      return null;
+    }
+    const room = entry.state;
+    const isPlayer =
+      room.p1?.userId === user.id || room.p2?.userId === user.id;
+    if (entry.starting && isPlayer) {
+      throw new OrchestratorError(
+        409,
+        "MATCH_STARTING",
+        "The match is starting; it cannot be left yet",
+      );
+    }
+    if (room.status === "in_match" && isPlayer) {
+      throw new OrchestratorError(
+        409,
+        "MATCH_IN_PROGRESS",
+        "Cannot leave an active match",
+      );
+    }
+    const wasSpectator = room.spectators.some((s) => s.userId === user.id);
+    if (!isPlayer && !wasSpectator) {
+      this.detachUserFromRoom(normalized, user.id);
+      return this.cloneRoom(room);
+    }
+
+    const beforeSpectators = room.spectators.length;
+    room.spectators = room.spectators.filter((s) => s.userId !== user.id);
+
+    if (room.status !== "in_match") {
+      if (room.p1?.userId === user.id) room.p1 = null;
+      if (room.p2?.userId === user.id) room.p2 = null;
+    }
+
+    const hasHumanPlayer = Boolean(
+      (room.p1 && !room.p1.isBot) || (room.p2 && !room.p2.isBot),
+    );
+    if (!hasHumanPlayer) {
+      this.rooms.delete(normalized);
+      this.detachAllConnectionsFromRoom(normalized, "Room closed");
+      return null;
+    }
+
+    if (room.hostUserId === user.id) {
+      room.hostUserId = room.p1?.userId ?? room.p2?.userId ?? "";
+    }
+    // Readiness from the old seating arrangement must not survive a seat change.
+    if (room.p1) room.p1.ready = false;
+    if (room.p2) room.p2.ready = false;
+
+    this.detachUserFromRoom(normalized, user.id);
+    if (room.spectators.length !== beforeSpectators || isPlayer) {
+      this.broadcastRoomUpdate(room);
+    }
+    return this.cloneRoom(room);
+  }
+  async wsLeaveRoom(
+    conn: WsConnectionState,
+    roomCode: string | undefined,
+  ): Promise<void> {
+    if (!conn.user) {
+      throw new OrchestratorError(401, "UNAUTHORIZED", "Authenticate first");
+    }
+    const targetCode = (roomCode ?? conn.currentRoomCode ?? "").toUpperCase();
+    if (!targetCode) {
+      conn.currentRoomCode = null;
+      return;
+    }
+    this.leaveRoomForUser(targetCode, conn.user);
+    conn.currentRoomCode = null;
+  }
+  private detachUserFromRoom(roomCode: string, userId: string): void {
+    for (const conn of this.connections) {
+      if (conn.currentRoomCode === roomCode && conn.user?.id === userId) {
+        conn.currentRoomCode = null;
+      }
+    }
+  }
+  private detachAllConnectionsFromRoom(
+    roomCode: string,
+    reason: string,
+  ): void {
+    for (const conn of Array.from(this.connections)) {
+      if (conn.currentRoomCode !== roomCode) continue;
+      conn.currentRoomCode = null;
+      try {
+        this.sendFrame(conn.socket, {
+          type: "error",
+          code: "ROOM_CLOSED",
+          message: reason,
+        });
+      } catch {
+        // ignore send errors
+      }
+    }
+  }
   private async startMatchForRoom(entry: InternalRoom): Promise<void> {
     const room = entry.state;
     if (entry.starting || room.status !== "waiting") return;

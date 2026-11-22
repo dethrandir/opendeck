@@ -502,6 +502,7 @@ describe("@opendeck/shared schemas", () => {
         { type: "room:join", roomCode: "ABCD", role: "player" },
         { type: "room:select_deck", deckId: "d1" },
         { type: "room:ready", ready: true },
+        { type: "room:leave", roomCode: "ABCD" },
         { type: "match:action", matchId: "m1", action: { type: "pass" } },
         { type: "match:emote", matchId: "m1", emoteId: "starter-chaos:gg" },
       ];

@@ -25,7 +25,7 @@ Run from the repository root (`/home/efe/Documents/opendeck`):
   pnpm exec vitest run --config tests/e2e/vitest.config.ts tests/e2e/tier3
   pnpm exec vitest run --config tests/e2e/vitest.config.ts tests/e2e/tier4
   ```
-- **Run the playable browser PvP acceptance test (builds server + web first)**:
+- **Run the playable browser PvP acceptance test and documented-startup suite (builds server + web first)**:
   ```bash
   pnpm test:e2e:web
   ```
@@ -34,8 +34,10 @@ Run from the repository root (`/home/efe/Documents/opendeck`):
   pnpm --filter @opendeck/server build
   pnpm --filter @opendeck/web build
   pnpm exec vitest run --config tests/e2e/vitest.config.ts \
-    tests/e2e/tier4/web-playable.tier4.test.ts
+    tests/e2e/tier4/web-playable.tier4.test.ts \
+    tests/e2e/tier4/documented-startup.tier4.test.ts
   ```
+  `documented-startup` runs the real `pnpm dev` command and the production start command with repo-root paths, checks both preset decks through the Vite proxy/served SPA, and verifies production refuses placeholder secrets.
 - **Run Phase 1 subset (Features #1–#17)**:
   ```bash
   pnpm exec vitest run --config tests/e2e/vitest.config.ts \

@@ -3,6 +3,7 @@ import type {
   BoardRow,
   CardDefinition,
   LegalAction,
+  MatchActionInput,
   MatchEvent,
   MatchObservation,
   ObservedBoardCard,
@@ -312,4 +313,81 @@ export function eventTone(event: MatchEvent): string {
 
 export function sidePower(observation: MatchObservation, side: "p1" | "p2"): number {
   return observation[side].totalPower;
+}
+
+export interface PendingActionState {
+  action: MatchActionInput;
+  matchId: string;
+  viewerSide: ViewerSide;
+  sinceSeq: number;
+  turn: number;
+}
+
+const EXPECTED_ACTION_EVENTS: Record<
+  MatchActionInput["type"],
+  MatchEvent["type"][]
+> = {
+  mulligan: ["mulligan_card", "mulligan_finished"],
+  finish_mulligan: ["mulligan_finished"],
+  play_card: ["card_played"],
+  use_order: ["order_activated"],
+  use_leader: ["leader_activated"],
+  pass: ["player_passed"],
+  end_turn: ["turn_ended", "round_ended", "round_started", "match_finished"],
+};
+
+export function pendingActionHasOwnEvent(
+  pending: PendingActionState,
+  events: MatchEvent[],
+): boolean {
+  const expected = EXPECTED_ACTION_EVENTS[pending.action.type];
+  return events.some(
+    (event) =>
+      event.seq > pending.sinceSeq &&
+      event.actorSide === pending.viewerSide &&
+      expected.includes(event.type),
+  );
+}
+
+/**
+ * The action lock must survive state broadcasts caused by the other player.
+ * It clears only when the viewer's own action event appears, or when the
+ * viewer-specific observation proves the action landed.
+ */
+export function pendingActionResolved(
+  pending: PendingActionState,
+  observation: MatchObservation,
+): boolean {
+  if (pending.matchId !== observation.matchId) return true;
+  if (pendingActionHasOwnEvent(pending, observation.recentEvents ?? [])) {
+    return true;
+  }
+  if (observation.viewerSide === "spectator") return true;
+  const side = observation.viewerSide;
+  const own = observation[side];
+  const action = pending.action;
+  switch (action.type) {
+    case "mulligan":
+      return (
+        own.mulliganFinished ||
+        !(own.hand ?? []).some(
+          (card) => card.instanceId === action.cardInstanceId,
+        )
+      );
+    case "finish_mulligan":
+      return own.mulliganFinished;
+    case "play_card":
+      return !(own.hand ?? []).some(
+        (card) => card.instanceId === action.cardInstanceId,
+      );
+    case "pass":
+      return own.passed;
+    case "end_turn":
+      return (
+        observation.activeSide !== side ||
+        observation.turn !== pending.turn
+      );
+    default:
+      return false;
+  }
 }

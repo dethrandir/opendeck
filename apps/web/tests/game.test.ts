@@ -10,9 +10,11 @@ import {
   describeEvent,
   findSelection,
   matchResultLabel,
+  pendingActionResolved,
   selectionTargets,
   selectionValidRows,
   targetKey,
+  type PendingActionState,
   type Selection,
 } from "../src/game.js";
 
@@ -122,5 +124,86 @@ describe("web game helpers", () => {
         cards,
       ),
     ).toBeNull();
+  });
+
+  it("keeps the action lock through another player's state and releases on our own action", () => {
+    const mulliganPending: PendingActionState = {
+      action: { type: "mulligan", cardInstanceId: "card-1" },
+      matchId: "match-1",
+      viewerSide: "p1",
+      sinceSeq: 10,
+      turn: 0,
+    };
+    const opponentSwap = observation({
+      recentEvents: [
+        {
+          seq: 11,
+          round: 1,
+          turn: 0,
+          actorSide: "p2",
+          type: "mulligan_card",
+          payload: {},
+        },
+      ],
+      p1: {
+        displayName: "Mira",
+        crowns: 0,
+        hand: [{ instanceId: "card-1" }],
+        mulliganFinished: false,
+        mulligansRemaining: 2,
+      } as never,
+      p2: { displayName: "Kael", crowns: 0 } as never,
+    });
+    expect(pendingActionResolved(mulliganPending, opponentSwap)).toBe(false);
+
+    const ownSwap = observation({
+      recentEvents: [
+        {
+          seq: 12,
+          round: 1,
+          turn: 0,
+          actorSide: "p1",
+          type: "mulligan_card",
+          payload: {},
+        },
+      ],
+      p1: {
+        displayName: "Mira",
+        crowns: 0,
+        hand: [{ instanceId: "replacement-1" }],
+        mulliganFinished: false,
+        mulligansRemaining: 1,
+      } as never,
+      p2: { displayName: "Kael", crowns: 0 } as never,
+    });
+    expect(pendingActionResolved(mulliganPending, ownSwap)).toBe(true);
+
+    const orderPending: PendingActionState = {
+      action: { type: "use_order", sourceInstanceId: "unit-1" },
+      matchId: "match-1",
+      viewerSide: "p1",
+      sinceSeq: 20,
+      turn: 3,
+    };
+    expect(
+      pendingActionResolved(orderPending, observation({ recentEvents: [] })),
+    ).toBe(false);
+    expect(
+      pendingActionResolved(
+        orderPending,
+        observation({
+          recentEvents: [
+            {
+              seq: 21,
+              round: 1,
+              turn: 3,
+              actorSide: "p1",
+              type: "order_activated",
+              payload: {},
+            },
+          ],
+        }),
+      ),
+    ).toBe(true);
   });
 });

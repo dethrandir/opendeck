@@ -1,11 +1,11 @@
 import type {
   ApiErrorResponse,
+  AuthResponse,
   DeckDefinition,
   MatchActionInput,
-  MatchEvent,
-  MatchObservation,
-  PackManifest,
-  PublicUser,
+  MatchActionResponse,
+  MatchStateResponse,
+  PacksListResponse,
   RoomState,
 } from "@opendeck/shared";
 
@@ -21,11 +21,21 @@ export class ApiError extends Error {
   }
 }
 
+const REQUEST_TIMEOUT_MS = 15_000;
+
 async function request<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
   let response: Response;
+  let text: string;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const forwardAbort = () => controller.abort();
+  if (init.signal) {
+    if (init.signal.aborted) controller.abort();
+    else init.signal.addEventListener("abort", forwardAbort, { once: true });
+  }
   try {
     const headers = new Headers(init.headers);
     if (init.body !== undefined && !headers.has("content-type")) {
@@ -34,13 +44,24 @@ async function request<T>(
     response = await fetch(path, {
       credentials: "include",
       ...init,
+      signal: controller.signal,
       headers,
     });
+    text = await response.text();
   } catch {
+    if (controller.signal.aborted) {
+      throw new ApiError(
+        408,
+        "REQUEST_TIMEOUT",
+        "The table server took too long to answer. Try again.",
+      );
+    }
     throw new ApiError(0, "NETWORK_ERROR", "The table server is unreachable.");
+  } finally {
+    clearTimeout(timeout);
+    init.signal?.removeEventListener("abort", forwardAbort);
   }
 
-  const text = await response.text();
   let payload: unknown = undefined;
   if (text.length > 0) {
     try {
@@ -65,22 +86,6 @@ async function request<T>(
   return payload as T;
 }
 
-export interface PacksResponse {
-  packs: PackManifest[];
-  cards: import("@opendeck/shared").CardDefinition[];
-  presetDecks: DeckDefinition[];
-  unlockAllCards: boolean;
-}
-
-export interface AuthResponse {
-  user: PublicUser;
-}
-
-export interface MatchActionResponse {
-  observation: MatchObservation;
-  events: MatchEvent[];
-}
-
 export const api = {
   me: () => request<AuthResponse>("/api/v1/auth/me"),
   login: (username: string, password: string) =>
@@ -100,7 +105,7 @@ export const api = {
     }),
   logout: () =>
     request<{ ok: true }>("/api/v1/auth/logout", { method: "POST" }),
-  packs: () => request<PacksResponse>("/api/v1/packs"),
+  packs: () => request<PacksListResponse>("/api/v1/packs"),
   decks: () => request<{ decks: DeckDefinition[] }>("/api/v1/decks"),
   rooms: () => request<{ rooms: RoomState[] }>("/api/v1/rooms"),
   createRoom: (deckId: string) =>
@@ -113,13 +118,18 @@ export const api = {
       method: "POST",
       body: JSON.stringify(deckId ? { deckId } : {}),
     }),
+  leaveRoom: (code: string) =>
+    request<{ ok: true; room: RoomState | null }>(
+      `/api/v1/rooms/${encodeURIComponent(code)}/leave`,
+      { method: "POST" },
+    ),
   rematch: (code: string) =>
     request<{ room: RoomState }>(
       `/api/v1/rooms/${encodeURIComponent(code)}/rematch`,
       { method: "POST" },
     ),
   matchState: (matchId: string) =>
-    request<{ observation: MatchObservation }>(
+    request<MatchStateResponse>(
       `/api/v1/matches/${encodeURIComponent(matchId)}/state`,
     ),
   submitAction: (matchId: string, action: MatchActionInput) =>

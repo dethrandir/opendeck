@@ -118,6 +118,39 @@ export function registerRoomsAndMatchesRoutes(
   );
 
   app.post<{ Params: { code: string } }>(
+    "/api/v1/rooms/:code/leave",
+    {
+      preHandler: authOnly,
+      schema: {
+        tags: ["Rooms"],
+        summary: "Leave a waiting/finished room and clear the seat",
+        security: [{ cookieAuth: [] }, { bearerAuth: [] }],
+        params: {
+          type: "object",
+          properties: { code: { type: "string" } },
+          required: ["code"],
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const room = orchestrator.leaveRoomForUser(
+          request.params.code,
+          request.authUser!,
+        );
+        return reply.code(200).send({ ok: true, room });
+      } catch (err) {
+        if (err instanceof OrchestratorError) {
+          return reply
+            .code(err.status)
+            .send({ code: err.code, message: err.message });
+        }
+        throw err;
+      }
+    },
+  );
+
+  app.post<{ Params: { code: string } }>(
     "/api/v1/rooms/:code/spectate",
     {
       preHandler: authOnly,

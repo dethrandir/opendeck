@@ -63,7 +63,7 @@ export function App() {
   } else if (authStatus === "anon") {
     content = <AuthScreen />;
   } else if (restoringRoom && !room) {
-    content = <BootScreen label="Rejoining your table…" />;
+    content = <BootScreen label="Rejoining your table…" connection />;
   } else if (!room) {
     content = <LobbyScreen />;
   } else if (room.status === "waiting") {

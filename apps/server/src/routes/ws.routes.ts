@@ -129,6 +129,9 @@ export function registerWsRoute(
             case "room:ready":
               await orchestrator.wsSetReady(conn, frame.roomCode, frame.ready);
               break;
+            case "room:leave":
+              await orchestrator.wsLeaveRoom(conn, frame.roomCode);
+              break;
             case "match:action":
               await orchestrator.submitMatchAction(
                 frame.matchId,

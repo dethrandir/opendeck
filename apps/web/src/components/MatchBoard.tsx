@@ -603,6 +603,7 @@ function MulliganOverlay({
             type="button"
             className="button button-primary"
             data-testid="finish-mulligan"
+            autoFocus
             disabled={actionPending}
             onClick={() => void sendAction({ type: "finish_mulligan" })}
           >
@@ -899,6 +900,7 @@ function ResultOverlay({ observation }: { observation: MatchObservation }) {
             type="button"
             className="button button-primary"
             data-testid="rematch"
+            autoFocus
             onClick={() => void rematch()}
           >
             Rematch
@@ -907,7 +909,7 @@ function ResultOverlay({ observation }: { observation: MatchObservation }) {
             Return to lobby
           </button>
         </div>
-        <p className="result-foot">Stats are recorded. Emotes are still live.</p>
+        <p className="result-foot">Stats are recorded. The table is yours for a rematch.</p>
       </section>
     </div>
   );

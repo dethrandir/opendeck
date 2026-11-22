@@ -34,6 +34,12 @@ export const WsRoomReadyFrameSchema = z.object({
 });
 export type WsRoomReadyFrame = z.infer<typeof WsRoomReadyFrameSchema>;
 
+export const WsRoomLeaveFrameSchema = z.object({
+  type: z.literal("room:leave"),
+  roomCode: z.string().min(1).optional(),
+});
+export type WsRoomLeaveFrame = z.infer<typeof WsRoomLeaveFrameSchema>;
+
 export const WsMatchActionFrameSchema = z.object({
   type: z.literal("match:action"),
   matchId: z.string().min(1),
@@ -53,6 +59,7 @@ export const WsClientFrameSchema = z.discriminatedUnion("type", [
   WsRoomJoinFrameSchema,
   WsRoomSelectDeckFrameSchema,
   WsRoomReadyFrameSchema,
+  WsRoomLeaveFrameSchema,
   WsMatchActionFrameSchema,
   WsMatchEmoteFrameSchema,
 ]);

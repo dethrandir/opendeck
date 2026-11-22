@@ -14,7 +14,10 @@ import type {
 import { api, ApiError } from "./api.js";
 import {
   findSelection,
+  pendingActionHasOwnEvent,
+  pendingActionResolved,
   type CardDefinitionIndex,
+  type PendingActionState,
   type Selection,
 } from "./game.js";
 import {
@@ -84,7 +87,7 @@ interface AppState {
   refreshMatch(matchId: string): Promise<void>;
   toggleReady(): void;
   rematch(): Promise<void>;
-  leaveRoom(): void;
+  leaveRoom(): Promise<void>;
   sendAction(action: MatchActionInput): Promise<void>;
   submitActionViaRest(action: MatchActionInput, matchId: string): Promise<void>;
   selectSelection(selection: Selection | null): void;
@@ -101,12 +104,26 @@ let joinedRoomCode: string | null = null;
 let actionTimer: number | null = null;
 let roomBusyTimer: number | null = null;
 let noticeTimer: number | null = null;
+let restoreTimer: number | null = null;
+let ignoredRoomCode: string | null = null;
+
+let pendingAction: PendingActionState | null = null;
 
 function clearActionTimer(): void {
   if (actionTimer !== null) {
     window.clearTimeout(actionTimer);
     actionTimer = null;
   }
+}
+function clearRestoreTimer(): void {
+  if (restoreTimer !== null) {
+    window.clearTimeout(restoreTimer);
+    restoreTimer = null;
+  }
+}
+function clearPendingAction(): void {
+  pendingAction = null;
+  clearActionTimer();
 }
 
 function clearRoomBusyTimer(): void {
@@ -135,9 +152,12 @@ function errorMessage(err: unknown): string {
   return "Something went wrong at the table.";
 }
 
+
 export const useAppStore = create<AppState>()((set, get) => {
   function applyObservation(observation: MatchObservation): void {
-    clearActionTimer();
+    const resolved =
+      !pendingAction || pendingActionResolved(pendingAction, observation);
+    if (resolved) clearPendingAction();
     const current = get().observation;
     const sameMatch = current?.matchId === observation.matchId;
     const nextEvents = mergeEvents(
@@ -152,7 +172,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       observation,
       events: nextEvents,
       selection: nextSelection,
-      actionPending: false,
+      ...(resolved ? { actionPending: false } : {}),
     });
   }
 
@@ -166,13 +186,25 @@ export const useAppStore = create<AppState>()((set, get) => {
   }
 
   function handleRoomUpdate(room: RoomState): void {
+    if (
+      ignoredRoomCode === room.code &&
+      get().room === null &&
+      joinedRoomCode === null
+    ) {
+      return;
+    }
+    clearRestoreTimer();
     clearRoomBusyTimer();
     const observation = get().observation;
     const newMatch = Boolean(
       room.matchId && observation?.matchId !== room.matchId,
     );
     joinedRoomCode = room.code;
+    ignoredRoomCode = null;
     window.localStorage.setItem(ROOM_STORAGE_KEY, room.code);
+    if (newMatch || !room.matchId) {
+      clearPendingAction();
+    }
     set({
       room,
       restoringRoom: false,
@@ -208,21 +240,27 @@ export const useAppStore = create<AppState>()((set, get) => {
         handleRoomUpdate(frame.room);
         return;
       case "match:state":
-        applyObservation(frame.observation);
+        {
+          const room = get().room;
+          if (
+            !room?.matchId ||
+            frame.observation.matchId !== room.matchId
+          ) {
+            return;
+          }
+          applyObservation(frame.observation);
+        }
         return;
       case "match:events": {
         const current = get().observation;
-        if (
-          frame.matchId &&
-          current &&
-          frame.matchId !== current.matchId
-        ) {
-          return;
-        }
+        const room = get().room;
+        if (!room?.matchId || !current) return;
+        if (frame.matchId && frame.matchId !== current.matchId) return;
         set({ events: mergeEvents(get().events, frame.events) });
         return;
       }
       case "match:emote": {
+        if (!get().room || !get().observation) return;
         if (get().muted) return;
         const bubble: EmoteBubble = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
@@ -238,10 +276,13 @@ export const useAppStore = create<AppState>()((set, get) => {
         return;
       }
       case "error": {
-        clearActionTimer();
+        clearPendingAction();
+        clearRestoreTimer();
         clearRoomBusyTimer();
         set({ actionPending: false, roomBusy: false });
         if (frame.code === "UNAUTHORIZED" || frame.code === "ACCOUNT_BANNED") {
+          pendingAction = null;
+          ignoredRoomCode = null;
           socket?.stop();
           socket = null;
           joinedRoomCode = null;
@@ -253,6 +294,7 @@ export const useAppStore = create<AppState>()((set, get) => {
             observation: null,
             events: [],
             selection: null,
+            restoringRoom: false,
             wsStatus: "stopped",
             notice: {
               kind: "error",
@@ -267,7 +309,8 @@ export const useAppStore = create<AppState>()((set, get) => {
         if (
           frame.code === "ROOM_NOT_FOUND" ||
           frame.code === "ROOM_IN_PROGRESS" ||
-          frame.code === "ROOM_FULL"
+          frame.code === "ROOM_FULL" ||
+          frame.code === "ROOM_CLOSED"
         ) {
           joinedRoomCode = null;
           window.localStorage.removeItem(ROOM_STORAGE_KEY);
@@ -278,9 +321,30 @@ export const useAppStore = create<AppState>()((set, get) => {
             selection: null,
             restoringRoom: false,
           });
-          notify("error", frame.message);
-          void get().refreshRooms();
+          socket?.stop();
+          socket = null;
+          connectSocket();
+          notify(
+            frame.code === "ROOM_CLOSED" ? "info" : "error",
+            frame.message,
+          );
+          void get().refreshRooms().catch(() => undefined);
           return;
+        }
+        if (get().restoringRoom) {
+          joinedRoomCode = null;
+          window.localStorage.removeItem(ROOM_STORAGE_KEY);
+          set({
+            restoringRoom: false,
+            room: null,
+            observation: null,
+            events: [],
+            selection: null,
+          });
+          socket?.stop();
+          socket = null;
+          connectSocket();
+          void get().refreshRooms().catch(() => undefined);
         }
         notify("error", frame.message);
         return;
@@ -302,6 +366,9 @@ export const useAppStore = create<AppState>()((set, get) => {
       onFatal: (code, reason) => {
         socket = null;
         joinedRoomCode = null;
+        ignoredRoomCode = null;
+        clearRestoreTimer();
+        clearPendingAction();
         window.localStorage.removeItem(ROOM_STORAGE_KEY);
         set({
           authStatus: "anon",
@@ -310,6 +377,8 @@ export const useAppStore = create<AppState>()((set, get) => {
           observation: null,
           events: [],
           selection: null,
+          actionPending: false,
+          restoringRoom: false,
           wsStatus: "stopped",
           notice: {
             kind: "error",
@@ -323,11 +392,41 @@ export const useAppStore = create<AppState>()((set, get) => {
     });
     socket.connect();
   }
+  function beginRestoreTimeout(roomCode: string): void {
+    clearRestoreTimer();
+    restoreTimer = window.setTimeout(() => {
+      restoreTimer = null;
+      if (!get().restoringRoom) return;
+      ignoredRoomCode = roomCode;
+      joinedRoomCode = null;
+      window.localStorage.removeItem(ROOM_STORAGE_KEY);
+      socket?.stop();
+      socket = null;
+      connectSocket();
+      set({
+        restoringRoom: false,
+        room: null,
+        observation: null,
+        events: [],
+        selection: null,
+        actionPending: false,
+        notice: {
+          kind: "info",
+          message:
+            "Could not rejoin the remembered table. You are back in the lobby.",
+        },
+      });
+      void get().refreshRooms().catch(() => undefined);
+    }, 8000);
+  }
 
   async function finishAuth(user: PublicUser, restoreRoom: boolean): Promise<void> {
+    clearPendingAction();
+    clearRestoreTimer();
     joinedRoomCode = restoreRoom
       ? window.localStorage.getItem(ROOM_STORAGE_KEY)
       : null;
+    ignoredRoomCode = null;
     if (!restoreRoom) window.localStorage.removeItem(ROOM_STORAGE_KEY);
     set({
       authStatus: "authed",
@@ -340,8 +439,10 @@ export const useAppStore = create<AppState>()((set, get) => {
       observation: null,
       events: [],
       selection: null,
+      actionPending: false,
     });
     connectSocket();
+    if (joinedRoomCode) beginRestoreTimeout(joinedRoomCode);
     try {
       await get().loadCatalog();
     } catch (err) {
@@ -427,6 +528,9 @@ export const useAppStore = create<AppState>()((set, get) => {
       socket?.stop();
       socket = null;
       joinedRoomCode = null;
+      ignoredRoomCode = null;
+      clearRestoreTimer();
+      clearPendingAction();
       window.localStorage.removeItem(ROOM_STORAGE_KEY);
       try {
         await api.logout();
@@ -453,6 +557,8 @@ export const useAppStore = create<AppState>()((set, get) => {
         wsStatus: "stopped",
         emoteBubbles: [],
         notice: null,
+        actionPending: false,
+        roomBusy: false,
       });
     },
 
@@ -533,6 +639,9 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     enterRoom: (room) => {
       joinedRoomCode = room.code;
+      ignoredRoomCode = null;
+      clearRestoreTimer();
+      clearPendingAction();
       window.localStorage.setItem(ROOM_STORAGE_KEY, room.code);
       const user = get().user;
       const own =
@@ -604,12 +713,14 @@ export const useAppStore = create<AppState>()((set, get) => {
       const room = get().room;
       if (!room) return;
       try {
+        clearPendingAction();
         const result = await api.rematch(room.code);
         set({
           room: result.room,
           observation: null,
           events: [],
           selection: null,
+          actionPending: false,
           emoteBubbles: [],
         });
       } catch (err) {
@@ -617,11 +728,15 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
     },
 
-    leaveRoom: () => {
+    leaveRoom: async () => {
+      const room = get().room;
+      const code = room?.code ?? joinedRoomCode;
+      ignoredRoomCode = code;
       joinedRoomCode = null;
-      window.localStorage.removeItem(ROOM_STORAGE_KEY);
-      clearActionTimer();
+      clearRestoreTimer();
+      clearPendingAction();
       clearRoomBusyTimer();
+      window.localStorage.removeItem(ROOM_STORAGE_KEY);
       set({
         room: null,
         observation: null,
@@ -629,14 +744,56 @@ export const useAppStore = create<AppState>()((set, get) => {
         selection: null,
         actionPending: false,
         roomBusy: false,
+        restoringRoom: false,
         emoteBubbles: [],
       });
+      // Detach this browser immediately. A new socket has no current room, so
+      // later broadcasts cannot pull the player back while the leave request is
+      // being processed.
+      socket?.stop();
+      socket = null;
+      connectSocket();
+      if (code) {
+        try {
+          await api.leaveRoom(code);
+        } catch (err) {
+          if (err instanceof ApiError && err.code === "MATCH_IN_PROGRESS") {
+            notify(
+              "info",
+              "You left the table view, but your active match remains on the server.",
+            );
+          } else if (!(err instanceof ApiError && err.status === 404)) {
+            notify(
+              "error",
+              "Could not reach the table; this browser is detached, but your seat may remain.",
+            );
+          }
+        }
+      }
       void get().refreshRooms().catch(() => undefined);
     },
 
     sendAction: async (action) => {
       const observation = get().observation;
-      if (!observation || get().actionPending) return;
+      if (
+        !observation ||
+        observation.viewerSide === "spectator" ||
+        pendingAction ||
+        get().actionPending
+      ) {
+        return;
+      }
+      const latestSeq = (observation.recentEvents ?? []).reduce(
+        (max, event) => Math.max(max, event.seq),
+        0,
+      );
+      pendingAction = {
+        action,
+        matchId: observation.matchId,
+        viewerSide: observation.viewerSide,
+        sinceSeq: latestSeq,
+        turn: observation.turn,
+      };
       set({ actionPending: true, selection: null });
       const sent =
         get().wsStatus === "online" &&
@@ -667,7 +824,10 @@ export const useAppStore = create<AppState>()((set, get) => {
             set({ events: mergeEvents(get().events, result.events) });
           }
         }
+        clearPendingAction();
+        set({ actionPending: false });
       } catch (err) {
+        clearPendingAction();
         set({ actionPending: false });
         notify("error", errorMessage(err));
       }

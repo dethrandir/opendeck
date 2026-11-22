@@ -1,5 +1,17 @@
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
+
+const REPO_ROOT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../..",
+);
+
+const DEFAULT_SESSION_SECRET =
+  "change-me-to-a-long-random-secret-at-least-32-chars";
+const DEFAULT_ADMIN_PASSWORD = "change-me-admin-password";
+const MIN_SESSION_SECRET_LENGTH = 32;
+const MIN_ADMIN_PASSWORD_LENGTH = 12;
 
 export interface ServerConfig {
   port: number;
@@ -31,29 +43,79 @@ function parseIntOr(raw: string | undefined, defaultValue: number): number {
   return Number.isFinite(n) && n > 0 ? n : defaultValue;
 }
 
+function resolveRootPath(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  if (raw === ":memory:") return raw;
+  return path.isAbsolute(raw) ? raw : path.resolve(REPO_ROOT, raw);
+}
+
+function assertSafeProductionConfig(
+  nodeEnv: string,
+  sessionSecret: string,
+  adminPassword: string,
+): void {
+  if (nodeEnv !== "production") return;
+  const problems: string[] = [];
+  if (
+    sessionSecret === DEFAULT_SESSION_SECRET ||
+    sessionSecret.length < MIN_SESSION_SECRET_LENGTH
+  ) {
+    problems.push(
+      `SESSION_SECRET must be a unique value of at least ${MIN_SESSION_SECRET_LENGTH} characters`,
+    );
+  }
+  if (
+    adminPassword === DEFAULT_ADMIN_PASSWORD ||
+    adminPassword.length < MIN_ADMIN_PASSWORD_LENGTH
+  ) {
+    problems.push(
+      `ADMIN_PASSWORD must be a unique value of at least ${MIN_ADMIN_PASSWORD_LENGTH} characters`,
+    );
+  }
+  if (problems.length > 0) {
+    throw new Error(
+      `Unsafe production configuration: ${problems.join("; ")}. ` +
+        "Set these values in the repo-root .env or the process environment before starting production.",
+    );
+  }
+}
+
 export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
-  dotenv.config({ quiet: true });
+  // The documented .env lives at the workspace root, while pnpm runs the
+  // server from apps/server. Load it explicitly so `pnpm dev` and the packaged
+  // start command see the same configuration.
+  dotenv.config({ path: path.join(REPO_ROOT, ".env"), quiet: true });
 
   const nodeEnv = overrides.nodeEnv ?? process.env.NODE_ENV ?? "development";
   const cookieSecureDefault = nodeEnv === "production";
+  const sessionSecret =
+    overrides.sessionSecret ??
+    process.env.SESSION_SECRET ??
+    DEFAULT_SESSION_SECRET;
+  const adminPassword =
+    overrides.adminPassword ??
+    process.env.ADMIN_PASSWORD ??
+    DEFAULT_ADMIN_PASSWORD;
+
+  assertSafeProductionConfig(nodeEnv, sessionSecret, adminPassword);
 
   return {
     port: overrides.port ?? parseIntOr(process.env.PORT, 3001),
     host: overrides.host ?? process.env.HOST ?? "0.0.0.0",
     nodeEnv,
-    appOrigin: overrides.appOrigin ?? process.env.APP_ORIGIN ?? "http://localhost:5173",
+    appOrigin:
+      overrides.appOrigin ??
+      process.env.APP_ORIGIN ??
+      "http://localhost:5173",
     databasePath:
       overrides.databasePath ??
-      process.env.DATABASE_PATH ??
-      path.resolve(process.cwd(), "data/opendeck.db"),
+      resolveRootPath(process.env.DATABASE_PATH) ??
+      path.join(REPO_ROOT, "data/opendeck.db"),
     packsDir:
       overrides.packsDir ??
-      process.env.PACKS_DIR ??
-      path.resolve(process.cwd(), "packs"),
-    sessionSecret:
-      overrides.sessionSecret ??
-      process.env.SESSION_SECRET ??
-      "change-me-to-a-long-random-secret-at-least-32-chars",
+      resolveRootPath(process.env.PACKS_DIR) ??
+      path.join(REPO_ROOT, "packs"),
+    sessionSecret,
     cookieSecure:
       overrides.cookieSecure ??
       parseBoolean(process.env.COOKIE_SECURE, cookieSecureDefault),
@@ -62,17 +124,17 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
       parseIntOr(process.env.SESSION_TTL_HOURS, 24 * 14),
     adminUsername:
       overrides.adminUsername ?? process.env.ADMIN_USERNAME ?? "admin",
-    adminPassword:
-      overrides.adminPassword ??
-      process.env.ADMIN_PASSWORD ??
-      "change-me-admin-password",
+    adminPassword,
     adminDisplayName:
       overrides.adminDisplayName ?? process.env.ADMIN_DISPLAY_NAME ?? "Admin",
     unlockAllCards:
       overrides.unlockAllCards ??
       parseBoolean(process.env.UNLOCK_ALL_CARDS, true),
-    webDistDir: overrides.webDistDir ?? (process.env.WEB_DIST_DIR || undefined),
+    webDistDir:
+      overrides.webDistDir ?? resolveRootPath(process.env.WEB_DIST_DIR),
     rateLimitMax: overrides.rateLimitMax ?? 100,
     rateLimitTimeWindowMs: overrides.rateLimitTimeWindowMs ?? 60_000,
   };
 }
+
+export const SERVER_REPO_ROOT = REPO_ROOT;

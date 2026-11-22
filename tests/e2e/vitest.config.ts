@@ -23,6 +23,7 @@ export default defineConfig({
     ],
     environment: "node",
     globals: false,
+    fileParallelism: false,
     testTimeout: 30_000,
     hookTimeout: 30_000,
     passWithNoTests: false,

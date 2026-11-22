@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type {
   LegalAction,
   MatchObservation,
+  RoomState,
   TargetSpec,
 } from "@opendeck/shared";
 import {
@@ -104,6 +105,36 @@ function signature(obs: MatchObservation): string {
   return JSON.stringify(obs);
 }
 
+function recoverySignature(obs: MatchObservation) {
+  const side = (key: "p1" | "p2") => ({
+    crowns: obs[key].crowns,
+    totalPower: obs[key].totalPower,
+    handCount: obs[key].handCount,
+    deckCount: obs[key].deckCount,
+    graveyard: obs[key].graveyard.map((card) => card.instanceId).sort(),
+    hand: (obs[key].hand ?? []).map((card) => card.instanceId).sort(),
+    rows: {
+      melee: obs[key].rows.melee.map((card) => [
+        card.instanceId,
+        card.effectivePower,
+      ]),
+      ranged: obs[key].rows.ranged.map((card) => [
+        card.instanceId,
+        card.effectivePower,
+      ]),
+    },
+  });
+  return {
+    phase: obs.phase,
+    round: obs.round,
+    turn: obs.turn,
+    activeSide: obs.activeSide,
+    viewerSide: obs.viewerSide,
+    p1: side("p1"),
+    p2: side("p2"),
+  };
+}
+
 async function waitForObservationChange(
   client: HttpClient,
   matchId: string,
@@ -117,6 +148,23 @@ async function waitForObservationChange(
     }
   }
   throw new Error("Timed out waiting for the match observation to change");
+}
+
+async function waitForRoomState(
+  client: HttpClient,
+  roomCode: string,
+  predicate: (room: RoomState) => boolean,
+  timeoutMs = 6000,
+): Promise<RoomState> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const response = await client.get<{ rooms: RoomState[] }>("/api/v1/rooms");
+    expect(response.status, response.text).toBe(200);
+    const room = response.json!.rooms.find((entry) => entry.code === roomCode);
+    if (room && predicate(room)) return room;
+    await sleep(100);
+  }
+  throw new Error(`Timed out waiting for room ${roomCode} to reach the expected state`);
 }
 
 function targetKey(target: TargetSpec): string {
@@ -220,14 +268,33 @@ describe("Tier 4 — Playable browser PvP milestone", () => {
       await p1Page.waitForSelector("#auth-username", 20_000);
       await loginThroughUi(p1Page, P1);
 
+      // A stale remembered room must fail open to the lobby, not strand the
+      // refresh on the rejoin screen.
+      await p1Page.evaluate(
+        'localStorage.setItem("opendeck.roomCode", "ZZZZZZ")',
+      );
+      await p1Page.goto(webUrl, {
+        waitUntilSelector: '[data-testid="lobby"]',
+        timeoutMs: 15_000,
+      });
+      expect(
+        await p1Page.evaluate<string | null>(
+          'localStorage.getItem("opendeck.roomCode")',
+        ),
+      ).toBeNull();
+
       const packsRes = await p1.get<{
         presetDecks: Array<{ id: string; name: string }>;
       }>("/api/v1/packs");
       expect(packsRes.status, packsRes.text).toBe(200);
-      const deckId = packsRes.json!.presetDecks[0]!.id;
+      const decks = packsRes.json!.presetDecks;
+      expect(decks.length).toBeGreaterThanOrEqual(2);
+      const p1DeckId = decks[0]!.id;
+      const p2DeckId = decks[1]!.id;
+      expect(p1DeckId).not.toBe(p2DeckId);
 
-      // 3. Create, join, pick a preset deck, and ready up through the lobby.
-      await selectDeck(p1Page, deckId);
+      // 3. Create, join, pick both distinct presets, and ready up through the lobby.
+      await selectDeck(p1Page, p1DeckId);
       await p1Page.clickSelector('[data-testid="create-room"]');
       await p1Page.waitForSelector('[data-testid="room-code"]', 20_000);
       const roomCode = (
@@ -237,14 +304,59 @@ describe("Tier 4 — Playable browser PvP milestone", () => {
         .toUpperCase();
       expect(roomCode.length).toBeGreaterThan(3);
 
-      await selectDeck(p2Page, deckId);
+      await selectDeck(p2Page, p2DeckId);
       await p2Page.fillSelector("#join-code", roomCode);
       await p2Page.clickSelector('[data-testid="join-room"]');
       await p2Page.waitForSelector('[data-testid="room-seat-p2"]', 20_000);
       await p2Page.waitForText(P2.displayName, 20_000);
 
+      // 4. Ready -> leave -> other ready must clear the old seat/readiness and
+      // must not resurrect the leaver or start a match they abandoned.
       await p1Page.clickSelector('[data-testid="ready"]');
+      await waitForRoomState(
+        p1,
+        roomCode,
+        (room) => room.p1?.ready === true,
+      );
+      await p1Page.clickByText("Leave table", { exact: true });
+      await p1Page.waitForSelector('[data-testid="lobby"]', 20_000);
+      expect(
+        await p1Page.evaluate<string | null>(
+          'localStorage.getItem("opendeck.roomCode")',
+        ),
+      ).toBeNull();
+      const afterLeave = await waitForRoomState(
+        p1,
+        roomCode,
+        (room) => room.p1 === null && room.p2?.ready === false,
+      );
+      expect(afterLeave.matchId).toBeNull();
+
       await p2Page.clickSelector('[data-testid="ready"]');
+      const otherReady = await waitForRoomState(
+        p2,
+        roomCode,
+        (room) => room.p2?.ready === true,
+      );
+      expect(otherReady.p1).toBeNull();
+      expect(otherReady.matchId).toBeNull();
+      await sleep(700);
+      expect(await exists(p1Page, '[data-testid="lobby"]')).toBe(true);
+      expect(await exists(p1Page, '[data-testid="match-board"]')).toBe(false);
+
+      // The leaver can rejoin the open seat; the other player's ready still
+      // starts the match once the re-seated player readies.
+      await p1Page.fillSelector("#join-code", roomCode);
+      await p1Page.clickSelector('[data-testid="join-room"]');
+      await p1Page.waitForSelector('[data-testid="room-seat-p1"]', 20_000);
+      await waitForRoomState(
+        p1,
+        roomCode,
+        (room) =>
+          room.p1?.displayName === P1.displayName &&
+          room.p2?.ready === true,
+      );
+      await p1Page.clickSelector('[data-testid="ready"]');
       await p1Page.waitForSelector('[data-testid="match-board"]', 30_000);
       await p2Page.waitForSelector('[data-testid="match-board"]', 30_000);
 
@@ -293,13 +405,18 @@ describe("Tier 4 — Playable browser PvP milestone", () => {
 
         // Reload one player after the board has real cards: remembered room rejoin + state recovery.
         if (!reloadedMidMatch && step >= 5) {
+          const preReload = await getObservation(p1, matchId);
           await p1Page.goto(webUrl, {
             waitUntilSelector: '[data-testid="match-board"]',
           });
           expect(await exists(p1Page, '[data-testid="hand-card"]')).toBe(true);
           expect(await exists(p1Page, '[data-testid="row"]')).toBe(true);
+          const postReload = await getObservation(p1, matchId);
+          expect(recoverySignature(postReload)).toEqual(
+            recoverySignature(preReload),
+          );
           reloadedMidMatch = true;
-          observation = await getObservation(p1, matchId);
+          observation = postReload;
           continue;
         }
 

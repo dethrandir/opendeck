@@ -20,13 +20,16 @@ Private, moddable **Modern Gwent-inspired** 1v1 strategy card game with **JSON +
 ```bash
 pnpm install
 cp .env.example .env
-# Edit .env: set SESSION_SECRET and ADMIN_PASSWORD.
+# Edit the repo-root .env: set SESSION_SECRET and ADMIN_PASSWORD.
 pnpm dev
 ```
 
+`pnpm dev` builds `@opendeck/shared` and `@opendeck/engine` once, then starts the server and Vite client in watch mode.
+
 - Web: `http://localhost:5173`
 - API / WebSocket: `http://localhost:3001` (Vite proxies `/api`, `/ws`, and `/health`)
-- The SQLite database is created at `DATABASE_PATH` (default `./data/opendeck.db`).
+- The server always loads the **repo-root** `.env`, even though `pnpm` runs it from `apps/server`.
+- Relative `DATABASE_PATH`, `PACKS_DIR` and `WEB_DIST_DIR` values resolve from the repo root, not the package directory. The defaults are `data/opendeck.db` and `packs/`.
 - The first boot seeds the admin account from `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
 
 ### Seating two players
@@ -34,10 +37,10 @@ pnpm dev
 The web slice intentionally has no admin panel yet. Create a one-use invite with the admin API, then register through the web form with that code:
 
 ```bash
-# 1. Sign in as admin and keep the session cookie.
+# 1. Sign in as admin and keep the session cookie. Use your .env password.
 curl -c /tmp/opendeck-admin.cookies \
   -H 'content-type: application/json' \
-  -d '{"username":"admin","password":"change-me-admin-password"}' \
+  -d '{"username":"admin","password":"<your ADMIN_PASSWORD>"}' \
   http://localhost:3001/api/v1/auth/login
 
 # 2. Create one invite per player (use the returned invite.code in the web form).
@@ -53,11 +56,17 @@ Registration without a code creates a **pending** access request. Approve it thr
 
 ```bash
 pnpm build
-WEB_DIST_DIR=apps/web/dist NODE_ENV=production COOKIE_SECURE=false \
-  pnpm --filter @opendeck/server start
+NODE_ENV=production \
+SESSION_SECRET="$(openssl rand -hex 32)" \
+ADMIN_PASSWORD="choose-a-long-unique-admin-password" \
+WEB_DIST_DIR=apps/web/dist \
+COOKIE_SECURE=false \
+pnpm --filter @opendeck/server start
 ```
 
 Open `http://localhost:3001`. The server serves the built SPA and the API from the same origin, so session cookies and the WebSocket work without a proxy. Set `COOKIE_SECURE=true` only behind HTTPS.
+
+Production mode refuses to boot with the example placeholder `SESSION_SECRET` or `ADMIN_PASSWORD`; provide unique values (session secret 32+ characters, admin password 12+ characters) in the environment or the repo-root `.env`. `WEB_DIST_DIR`, `PACKS_DIR` and `DATABASE_PATH` may stay relative to the repo root.
 
 ## Tests
 
@@ -65,15 +74,15 @@ Open `http://localhost:3001`. The server serves the built SPA and the API from t
 pnpm test             # shared, engine, server and web unit tests
 pnpm typecheck        # every workspace package
 pnpm build            # every package, including the Vite production bundle
-pnpm test:e2e:web     # real server + built UI + two headless browser players
+pnpm test:e2e:web     # browser PvP + real documented dev/production startup
 ```
 
-The browser acceptance test (`tests/e2e/tier4/web-playable.tier4.test.ts`) creates two independent authenticated players, exercises pending registration, invite registration, login, lobby, deck selection, create/join/ready, mulligan, legal card/row/target play, a mid-match reload, a full best-of-three match, finished-state reload and rematch.
+The browser acceptance test (`tests/e2e/tier4/web-playable.tier4.test.ts`) creates two independent authenticated players with **both preset decks**, exercises pending registration, invite registration, login, lobby, ready → leave → opponent ready, rejoin, mulligan, legal card/row/target play, a state-compared mid-match reload, a full best-of-three match, finished-state reload and rematch. `tests/e2e/tier4/documented-startup.tier4.test.ts` runs the documented `pnpm dev` and production commands and checks the root paths, proxy, both presets, protected assets, SPA serving and production secret fail-fast.
 
 ## Current limitations
 
 - The browser slice uses the two preset decks from `packs/starter-chaos`; custom deck building, profile/stats panels, spectate entry, sandbox, Three.js VFX and audio are later milestones.
 - Admin invite creation and account approval are API-only.
-- There is no explicit "leave match/concede" flow; closing the tab and rejoining the remembered room is the recovery path.
+- Explicitly leaving a waiting or finished room now frees the server seat and clears readiness. There is still no concede flow for an **active** match: the result overlay can return to the lobby after the match, but an active match cannot be left server-side.
 - Emote images are wired through the match drawer and chat bubbles, but there is no audio yet.
 - Automated browser coverage targets Chromium; responsive layouts are verified at desktop, portrait and landscape mobile sizes.

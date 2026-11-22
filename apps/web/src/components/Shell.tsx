@@ -91,7 +91,13 @@ export function NoticeToast() {
   );
 }
 
-export function BootScreen({ label = "Setting the table…" }: { label?: string }) {
+export function BootScreen({
+  label = "Setting the table…",
+  connection = false,
+}: {
+  label?: string;
+  connection?: boolean;
+}) {
   return (
     <div className="boot-screen">
       <div className="boot-crest" aria-hidden="true">
@@ -99,6 +105,7 @@ export function BootScreen({ label = "Setting the table…" }: { label?: string 
       </div>
       <BrandMark />
       <p>{label}</p>
+      {connection ? <ConnectionPill /> : null}
       <span className="boot-line" aria-hidden="true" />
     </div>
   );
