@@ -10,6 +10,8 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 
 **Verified at `9fe4b69` — spectator mode:** `pnpm test:e2e:web` drives two players and an independent spectator through the live lobby, a read-only match with both hands hidden, refresh and exit without changing player readiness. Active players retain their recovery information if leaving is refused.
 
+**Verified 2026-11-22 — Task 2 development kitchen sink:** `http://localhost:5173/dev/kitchen-sink` is mounted only by the Vite dev server. It renders the real board/card, targeting, battle-log, emote, settings and table-effect components from deterministic local fixtures with no sign-in, room, socket or API backend. Designers can replay all four rarity entrances, card flight, damage/shield, sound and emotes, and compare the reduced-motion preview and independent sound/emote mutes. The production bundle and preview route contain no gallery code or route. `tests/e2e/tier4/web-kitchen-sink.tier4.test.ts` verifies the disconnected flow, two legendary replays, four distinct static frames at low effects, and production absence. Details are in `.superpowers/sdd/2026-11-22-playable-game/task-2-gallery-report.md`.
+
 ## Faz 0 — Repo Foundation, Docs & Starter Content Pack
 - [x] Game Design, Content Pack Spec, Architecture & API docs
 - [x] Monorepo setup (`pnpm` workspaces, TypeScript, Vitest)
@@ -43,7 +45,7 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 - [ ] OpenAPI 3.1 docs + Bot REST/WS integration tests
 
 ## Faz 3 — Web Frontend, Gwent Board, Three.js VFX, Audio & User Panel
-- [ ] Development-only kitchen sink: inspect real UI components and replay rarity, targeting, motion and audio effects without setting up a match
+- [x] Development-only kitchen sink: inspect real UI components and replay rarity, targeting, motion and audio effects without setting up a match
 - [x] Auth screen (Login / Invite Registration / Pending Approval notice)
 - [ ] Navigation shell (Lobby, Deck Builder, Profile & Stats Panel, Sandbox, Admin Panel, API Keys)
 - [x] Modern Gwent Match Board (PC + Landscape mobile layout, 3D tilt/foil cards, drag-and-drop & tap targeting, Framer Motion card flight)

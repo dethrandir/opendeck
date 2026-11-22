@@ -38,9 +38,10 @@ import {
   targetToActionTarget,
   type Selection,
 } from "../game.js";
-import { useAppStore } from "../store.js";
+import { useAppStore, type EmoteBubble, type EmoteWithPack } from "../store.js";
 import { AppHeader } from "./Shell.js";
 import { BoardCardView, HandCard } from "./Card.js";
+import { CardFlightLayer } from "./CardFlightLayer.js";
 import { MatchSettings } from "./MatchSettings.js";
 import { TableEffects } from "../effects/TableEffects.js";
 import { useCardDrag } from "../effects/useCardDrag.js";
@@ -351,7 +352,7 @@ function SideIdentity({
   );
 }
 
-function BoardSide({
+export function BoardSide({
   observation,
   side,
   isTop,
@@ -730,7 +731,7 @@ function choosePassEnabled(
   return Boolean(passAction) && myTurn && !actionPending;
 }
 
-function EventLog({
+export function EventLog({
   observation,
   events,
   cards,
@@ -793,19 +794,23 @@ function EventLog({
   );
 }
 
-function EmoteRail({
-  observation,
+export function EmoteRailView({
+  emotes,
   emoteBubbles,
+  viewerSide,
+  emotesMuted,
+  onSendEmote,
+  onToggleEmotesMuted,
 }: {
-  observation: MatchObservation;
-  emoteBubbles: ReturnType<typeof useAppStore.getState>["emoteBubbles"];
+  emotes: EmoteWithPack[];
+  emoteBubbles: EmoteBubble[];
+  viewerSide: ViewerSide;
+  emotesMuted: boolean;
+  onSendEmote: (emoteId: string) => void;
+  onToggleEmotesMuted: () => void;
 }) {
-  const emotes = useAppStore((state) => state.emotes);
-  const emotesMuted = usePresentationSettings().emotesMuted;
-  const sendEmote = useAppStore((state) => state.sendEmote);
   const emotesById = Object.fromEntries(emotes.map((emote) => [emote.id, emote]));
   const [open, setOpen] = useState(false);
-  const viewerSide = observation.viewerSide;
   const motionAllowed = useMotionAllowed();
   const opponentBubble = [...emoteBubbles]
     .reverse()
@@ -875,9 +880,7 @@ function EmoteRail({
                   aria-label={emotesMuted ? "Show emotes" : "Mute emotes"}
                   title={emotesMuted ? "Show emotes" : "Mute emotes"}
                   aria-pressed={emotesMuted}
-                  onClick={() =>
-                    updatePresentationSettings({ emotesMuted: !emotesMuted })
-                  }
+                  onClick={onToggleEmotesMuted}
                 >
                   {emotesMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
                 </button>
@@ -899,7 +902,7 @@ function EmoteRail({
                   className="emote-button"
                   data-testid="emote-button"
                   data-emote-id={emote.id}
-                  onClick={() => sendEmote(emote.id)}
+                  onClick={() => onSendEmote(emote.id)}
                   title={emote.text ?? emote.name}
                 >
                   <img
@@ -924,6 +927,30 @@ function EmoteRail({
         </button>
       </div>
     </>
+  );
+}
+
+function EmoteRail({
+  observation,
+  emoteBubbles,
+}: {
+  observation: MatchObservation;
+  emoteBubbles: ReturnType<typeof useAppStore.getState>["emoteBubbles"];
+}) {
+  const emotes = useAppStore((state) => state.emotes);
+  const emotesMuted = usePresentationSettings().emotesMuted;
+  const sendEmote = useAppStore((state) => state.sendEmote);
+  return (
+    <EmoteRailView
+      emotes={emotes}
+      emoteBubbles={emoteBubbles}
+      viewerSide={observation.viewerSide}
+      emotesMuted={emotesMuted}
+      onSendEmote={sendEmote}
+      onToggleEmotesMuted={() =>
+        updatePresentationSettings({ emotesMuted: !emotesMuted })
+      }
+    />
   );
 }
 
@@ -1407,45 +1434,11 @@ export function MatchBoard({ observation }: { observation: MatchObservation }) {
         />
       </main>
 
-      <AnimatePresence>
-        {flights.map((flight) => (
-          <motion.div
-            key={flight.id}
-            className={`card-flight rarity-${flight.rarity}`}
-            data-testid="card-flight"
-            aria-hidden="true"
-            style={{
-              position: "fixed",
-              left: flight.from.left,
-              top: flight.from.top,
-              width: flight.from.width,
-              height: flight.from.height,
-              transformOrigin: "top left",
-            }}
-            initial={{ x: 0, y: 0, scale: 1, opacity: 0.96, rotate: 0 }}
-            animate={{
-              x:
-                flight.to.left -
-                flight.from.left +
-                (flight.to.width - flight.from.width) / 2,
-              y:
-                flight.to.top -
-                flight.from.top +
-                (flight.to.height - flight.from.height) / 2,
-              scale: flight.from.width > 0 ? flight.to.width / flight.from.width : 1,
-              opacity: 0.12,
-              rotate: 2.5,
-            }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: motionAllowed ? 0.46 : 0, ease: [0.2, 0.8, 0.2, 1] }}
-            onAnimationComplete={() => completeFlight(flight.id)}
-          >
-            {flight.artUrl ? <img src={flight.artUrl} alt="" draggable={false} /> : null}
-            <span className="card-flight-power">{flight.power}</span>
-            <span className="card-flight-name">{flight.name}</span>
-          </motion.div>
-        ))}
-      </AnimatePresence>
+      <CardFlightLayer
+        flights={flights}
+        completeFlight={completeFlight}
+        motionAllowed={motionAllowed}
+      />
 
       {drag ? (
         <div

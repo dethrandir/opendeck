@@ -29,6 +29,7 @@ pnpm dev
 `pnpm dev` builds `@opendeck/shared` and `@opendeck/engine` once, then starts the server and Vite client in watch mode.
 
 - Web: `http://localhost:5173`
+- Development kitchen sink (Vite only, no sign-in or game backend): `http://localhost:5173/dev/kitchen-sink`
 - API / WebSocket: `http://localhost:3001` (Vite proxies `/api`, `/ws`, and `/health`)
 - The server always loads the **repo-root** `.env`, even though `pnpm` runs it from `apps/server`.
 - Relative `DATABASE_PATH`, `PACKS_DIR` and `WEB_DIST_DIR` values resolve from the repo root, not the package directory. The defaults are `data/opendeck.db` and `packs/`.
@@ -85,7 +86,7 @@ pnpm build            # every package, including the Vite production bundle
 pnpm test:e2e:web     # browser PvP + real documented dev/production startup
 ```
 
-The browser acceptance test (`tests/e2e/tier4/web-playable.tier4.test.ts`) creates two independent authenticated players and a third independent spectator with **both preset decks**, exercises pending registration, invite registration, login, lobby, ready → spectator joins/leaves → opponent ready, rejoin, mulligan, legal card/row/target play, a state-compared mid-match reload, a full best-of-three match, finished-state reload and rematch. The spectator path covers the lobby live-table entry, a read-only waiting room, hidden hands, no player action controls, live board/log, reactions and mute, spectator-role refresh, exit without touching the active match, and a refused active-player leave that preserves recovery. `tests/e2e/tier4/web-effects.tier4.test.ts` verifies persisted sound/low-effects settings, all four static rarity frames with particles off, real pointer drag-and-drop and tap targeting, card flight, effect cues, emotes, narrow landscape layout, reduced motion, graceful WebGL absence and graceful audio absence. `tests/e2e/tier4/documented-startup.tier4.test.ts` runs the documented `pnpm dev` and production commands and checks the root paths, proxy, both presets, protected assets, SPA serving and production secret fail-fast.
+The browser acceptance test (`tests/e2e/tier4/web-playable.tier4.test.ts`) creates two independent authenticated players and a third independent spectator with **both preset decks**, exercises pending registration, invite registration, login, lobby, ready → spectator joins/leaves → opponent ready, rejoin, mulligan, legal card/row/target play, a state-compared mid-match reload, a full best-of-three match, finished-state reload and rematch. The spectator path covers the lobby live-table entry, a read-only waiting room, hidden hands, no player action controls, live board/log, reactions and mute, spectator-role refresh, exit without touching the active match, and a refused active-player leave that preserves recovery. `tests/e2e/tier4/web-effects.tier4.test.ts` verifies persisted sound/low-effects settings, all four static rarity frames with particles off, real pointer drag-and-drop and tap targeting, card flight, effect cues, emotes, narrow landscape layout, reduced motion, graceful WebGL absence and graceful audio absence. `tests/e2e/tier4/web-kitchen-sink.tier4.test.ts` runs the development gallery with the backend unreachable, replays every rarity/combat/flight/emote/sound control, checks the reduced-motion preview and independent mutes, compares four static frames at low effects, and asserts the gallery code and route are absent from the production bundle and preview server. `tests/e2e/tier4/documented-startup.tier4.test.ts` runs the documented `pnpm dev` and production commands and checks the root paths, proxy, both presets, protected assets, SPA serving and production secret fail-fast.
 
 ## Table presentation
 
@@ -95,6 +96,22 @@ The match table honors device preferences in `localStorage` (`opendeck.presentat
 - **Emote art** — a persisted opponent-emote mute in the drawer and settings. Own sent emotes still show; the control never touches card voices or table SFX.
 - **Particles & motion** — full adds one shared Three.js context with motes/bursts, foil glints and card flight; low removes every particle, Framer motion, emote flash and CSS match animation while keeping frame silhouettes, rarity labels, power/targets and legal controls. A live OS `prefers-reduced-motion` change tears down the effects layer without reload and defaults to low.
 - Effects are painted on a transparent, `pointer-events: none` layer; they never become drag, tap or target targets. If WebGL or Web Audio is unavailable, the table keeps the static presentation and stays playable. The effects layer reuses a single WebGL context across low/full toggles and match remounts.
+
+### Development kitchen sink
+
+Open `http://localhost:5173/dev/kitchen-sink` while the Vite client is running. This page is mounted only by the Vite development server; the production build has no gallery chunk, no `/dev/kitchen-sink` source and the preview server returns 404 for that path.
+
+The page uses the real card, board, targeting, battle-log, emote, settings and effect components with deterministic local fixtures. It does not sign in, create a room, connect a socket or require the API server:
+
+- all four rarity previews with a replayable entrance for each;
+- a two-sided board that can switch between play-card, order, leader and resting targeting;
+- damage and shield controls that update a board card and emit real match events;
+- a measured hand-to-board card flight;
+- emote drawer, opponent bubble and emote tones;
+- a synthesized sound board, the real **Sound**, **Emote art** and **Particles & motion** switches, plus a reduced-motion preview;
+- the latest event-derived cue state (`data-last-cue`, `data-cue-count`) on the real Three.js table layer.
+
+The assets are served from the checked-out starter pack by the Vite middleware, so the page still renders when the game backend is stopped. `tests/e2e/tier4/web-kitchen-sink.tier4.test.ts` loads it against a dead backend, replays a legendary entrance twice, exercises every control, compares the four static frames at low effects, and checks the production bundle and preview route.
 
 ## Current limitations
 

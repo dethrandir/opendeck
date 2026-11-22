@@ -44,6 +44,7 @@ function readMediaPreference(): boolean {
 }
 
 let reducedMotion = readMediaPreference();
+let reducedMotionOverride: boolean | null = null;
 let reducedMotionQuery: MediaQueryList | null = null;
 
 function handleReducedMotionChange(event: MediaQueryListEvent): void {
@@ -73,12 +74,22 @@ function observeReducedMotion(): void {
 observeReducedMotion();
 
 export function getReducedMotion(): boolean {
-  return reducedMotion;
+  return reducedMotionOverride ?? reducedMotion;
+}
+
+/**
+ * Development-only preview switch for the kitchen sink. `null` returns to the
+ * live OS preference; the real match UI never calls this.
+ */
+export function setReducedMotionPreviewForDev(enabled: boolean | null): void {
+  reducedMotionOverride = enabled;
+  applyPresentationDocumentState();
+  for (const listener of motionListeners) listener();
 }
 
 /** Backwards-compatible name used by helper code. */
 export function prefersReducedMotion(): boolean {
-  return reducedMotion;
+  return getReducedMotion();
 }
 
 export function subscribeReducedMotion(listener: () => void): () => void {
@@ -149,7 +160,7 @@ export function subscribePresentationSettings(listener: () => void): () => void 
 }
 
 export function getMotionAllowed(): boolean {
-  return current.effects === "full" && !reducedMotion;
+  return current.effects === "full" && !getReducedMotion();
 }
 
 export function applyPresentationDocumentState(
@@ -161,7 +172,7 @@ export function applyPresentationDocumentState(
   root.dataset.particles = settings.effects === "low" ? "off" : "on";
   root.dataset.soundMuted = settings.soundMuted ? "true" : "false";
   root.dataset.emotesMuted = settings.emotesMuted ? "true" : "false";
-  root.dataset.motion = reducedMotion
+  root.dataset.motion = getReducedMotion()
     ? "reduced"
     : settings.effects === "low"
       ? "low"
