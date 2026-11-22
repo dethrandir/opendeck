@@ -104,4 +104,16 @@ export class ApiKeysRepo {
       .run(revokedAt, id);
     return res.changes > 0;
   }
+
+  revokeAllForUser(
+    userId: string,
+    revokedAt = new Date().toISOString(),
+  ): number {
+    const res = this.db
+      .prepare(
+        "UPDATE api_keys SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
+      )
+      .run(revokedAt, userId);
+    return Number(res.changes);
+  }
 }

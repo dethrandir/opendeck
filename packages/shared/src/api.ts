@@ -256,6 +256,47 @@ export const MatchActionResponseSchema = z.object({
 export type MatchActionResponse = z.infer<typeof MatchActionResponseSchema>;
 
 // API Keys
+/**
+ * Declared Bot/LLM key capabilities. Every REST/WS operation performed with a
+ * key must be covered by one of these scopes; keys never inherit admin rights
+ * or browser-session-only management access.
+ */
+export const API_KEY_SCOPES = ["play", "decks", "rooms", "stats"] as const;
+export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
+export const ApiKeyScopeSchema = z.enum(API_KEY_SCOPES);
+
+export const ApiKeyScopeDescriptionSchema = z.object({
+  id: ApiKeyScopeSchema,
+  label: z.string().min(1),
+  description: z.string().min(1),
+});
+export type ApiKeyScopeDescription = z.infer<
+  typeof ApiKeyScopeDescriptionSchema
+>;
+
+export const API_KEY_SCOPE_DESCRIPTIONS: ApiKeyScopeDescription[] = [
+  {
+    id: "play",
+    label: "Play",
+    description: "Read packs/assets and read or submit match turns.",
+  },
+  {
+    id: "decks",
+    label: "Decks",
+    description: "List, create, update and delete the owner's decks.",
+  },
+  {
+    id: "rooms",
+    label: "Rooms",
+    description: "List, create, join, leave and spectate rooms.",
+  },
+  {
+    id: "stats",
+    label: "Stats",
+    description: "Read the owner's match statistics and history.",
+  },
+];
+
 export const ApiKeyMetadataSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -270,8 +311,14 @@ export type ApiKeyMetadata = z.infer<typeof ApiKeyMetadataSchema>;
 export const CreateApiKeyRequestSchema = z.object({
   name: z.string().min(1).max(64),
   scopes: z
-    .array(z.string().min(1))
-    .default(["play", "decks", "rooms", "stats"]),
+    .array(ApiKeyScopeSchema)
+    .min(1, "Declare at least one scope")
+    .max(API_KEY_SCOPES.length)
+    .refine(
+      (scopes) => new Set(scopes).size === scopes.length,
+      "Scopes must be unique",
+    )
+    .default([...API_KEY_SCOPES]),
 });
 export type CreateApiKeyRequest = z.infer<typeof CreateApiKeyRequestSchema>;
 

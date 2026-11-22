@@ -239,6 +239,58 @@ describe("Features #20 & #21: Seed Admin, Invite/Approval Auth, Admin Routes & B
     expect(delInv.statusCode).toBe(200);
   });
 
+  it("restores a banned account without resurrecting its revoked sessions", async () => {
+    const app = await createTestApp();
+    appsToClose.push(app);
+
+    const adminCookie = await loginAsAdmin(app);
+    const { userId, cookie: userCookie } = await createInviteAndRegisterUser(
+      app,
+      adminCookie,
+      { username: "unban_friend", displayName: "Unban Friend" },
+    );
+
+    const banRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/admin/users/${userId}/ban`,
+      headers: { cookie: adminCookie },
+    });
+    expect(banRes.statusCode).toBe(200);
+
+    const unbanRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/admin/users/${userId}/unban`,
+      headers: { cookie: adminCookie },
+    });
+    expect(unbanRes.statusCode).toBe(200);
+    expect(unbanRes.json().status).toBe("active");
+
+    // The pre-ban session stays revoked.
+    const staleSession = await app.inject({
+      method: "GET",
+      url: "/api/v1/auth/me",
+      headers: { cookie: userCookie },
+    });
+    expect(staleSession.statusCode).toBe(401);
+
+    const loginRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      payload: {
+        username: "unban_friend",
+        password: "player-password-123",
+      },
+    });
+    expect(loginRes.statusCode).toBe(200);
+
+    const invalidUnban = await app.inject({
+      method: "POST",
+      url: `/api/v1/admin/users/${userId}/unban`,
+      headers: { cookie: adminCookie },
+    });
+    expect(invalidUnban.statusCode).toBe(400);
+  });
+
   it("creates, authenticates with Bearer odk_..., tracks lastUsedAt, and revokes Bot API keys", async () => {
     const app = await createTestApp();
     appsToClose.push(app);

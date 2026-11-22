@@ -1,8 +1,22 @@
-import { BarChart3, FlaskConical, Layers3, Swords } from "lucide-react";
+import {
+  BarChart3,
+  FlaskConical,
+  KeyRound,
+  Layers3,
+  ShieldCheck,
+  Swords,
+} from "lucide-react";
+import { useAppStore } from "../store.js";
 
-export type MainView = "play" | "decks" | "profile" | "sandbox";
+export type MainView =
+  | "play"
+  | "decks"
+  | "profile"
+  | "sandbox"
+  | "api-keys"
+  | "admin";
 
-const items: Array<{
+const baseItems: Array<{
   id: MainView;
   label: string;
   icon: typeof Swords;
@@ -11,6 +25,7 @@ const items: Array<{
   { id: "decks", label: "Decks", icon: Layers3 },
   { id: "sandbox", label: "Sandbox", icon: FlaskConical },
   { id: "profile", label: "Profile", icon: BarChart3 },
+  { id: "api-keys", label: "API Keys", icon: KeyRound },
 ];
 
 export function MainNav({
@@ -20,6 +35,14 @@ export function MainNav({
   view: MainView;
   onChange: (view: MainView) => void;
 }) {
+  const isAdmin = useAppStore((state) => state.user?.role === "admin");
+  const items = isAdmin
+    ? [
+        ...baseItems,
+        { id: "admin" as const, label: "Admin", icon: ShieldCheck },
+      ]
+    : baseItems;
+
   return (
     <nav className="main-nav" aria-label="Main sections" data-testid="main-nav">
       {items.map((item) => {

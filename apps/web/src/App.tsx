@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Crown } from "lucide-react";
 import { useAppStore } from "./store.js";
+import { AdminScreen } from "./components/AdminScreen.js";
+import { ApiKeysScreen } from "./components/ApiKeysScreen.js";
 import { AuthScreen } from "./components/AuthScreen.js";
 import { ConfirmDialog } from "./components/ConfirmDialog.js";
 import { DecksScreen } from "./components/DecksScreen.js";
@@ -119,6 +121,10 @@ export function App() {
         <ProfileScreen nav={nav} />
       ) : view === "sandbox" ? (
         <SandboxScreen nav={nav} />
+      ) : view === "api-keys" ? (
+        <ApiKeysScreen nav={nav} />
+      ) : view === "admin" ? (
+        <AdminScreen nav={nav} />
       ) : (
         <LobbyScreen nav={nav} />
       );

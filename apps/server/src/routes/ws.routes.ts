@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { WsClientFrameSchema, type WsServerFrame } from "@opendeck/shared";
-import type { AuthService } from "../auth/auth-service.js";
+import { hasApiKeyScope, type AuthService } from "../auth/auth-service.js";
 import { toPublicUser } from "../db/repos/users-repo.js";
 import {
   type MatchOrchestrator,
@@ -13,6 +13,21 @@ import {
 function sendWs(socket: WsSocketLike, frame: WsServerFrame): void {
   if (socket.readyState !== 1) return;
   socket.send(JSON.stringify(frame));
+}
+
+function requiredScopeForFrame(type: string): "rooms" | "play" | null {
+  switch (type) {
+    case "room:join":
+    case "room:select_deck":
+    case "room:ready":
+    case "room:leave":
+      return "rooms";
+    case "match:action":
+    case "match:emote":
+      return "play";
+    default:
+      return null;
+  }
 }
 
 export function registerWsRoute(
@@ -40,6 +55,7 @@ export function registerWsRoute(
         id: crypto.randomUUID(),
         user: initialAuth?.user ?? null,
         apiKeyId: initialAuth?.apiKeyId ?? null,
+        apiKeyScopes: initialAuth?.apiKeyScopes ?? null,
         socket: wsSocket,
         currentRoomCode: null,
       };
@@ -102,6 +118,7 @@ export function registerWsRoute(
           }
           conn.user = authResult.user;
           conn.apiKeyId = authResult.apiKeyId;
+          conn.apiKeyScopes = authResult.apiKeyScopes;
           sendWs(wsSocket, {
             type: "auth:ok",
             user: toPublicUser(authResult.user),
@@ -114,6 +131,20 @@ export function registerWsRoute(
             type: "error",
             code: "UNAUTHORIZED",
             message: "Authenticate before sending room or match frames",
+          });
+          return;
+        }
+
+        const requiredScope = requiredScopeForFrame(frame.type);
+        if (
+          requiredScope &&
+          conn.apiKeyId !== null &&
+          !hasApiKeyScope(conn.apiKeyScopes ?? null, requiredScope)
+        ) {
+          sendWs(wsSocket, {
+            type: "error",
+            code: "API_KEY_SCOPE_REQUIRED",
+            message: `API key lacks the required "${requiredScope}" scope`,
           });
           return;
         }

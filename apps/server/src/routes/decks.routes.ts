@@ -11,7 +11,7 @@ export function registerDecksRoutes(
   },
 ): void {
   const { authService, deckService } = deps;
-  const authOnly = [authService.requireAuth()];
+  const authOnly = [authService.requireAuth({ scope: "decks" })];
 
   app.get(
     "/api/v1/decks",

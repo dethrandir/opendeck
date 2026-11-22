@@ -42,7 +42,7 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 - [x] Private-by-default security (`robots.txt`, `X-Robots-Tag`, protected pack asset serving)
 - [x] Invite-code & Admin-approval auth + Bot API key management
 - [x] Refuse unsafe session secrets and administrator passwords at production startup
-- [ ] Enforce bot key scopes before deployment
+- [ ] Enforce bot key scopes before deployment — REST/WS scope checks and session-only management are implemented; focused bot-key acceptance is deferred by the current player-first priority
 - [x] Deck CRUD API + Preset deck listing
 - [x] Room manager (create/join/spectate/ready/rematch) + WebSocket live match orchestration
 - [x] Clash Royale emote broadcast with spam-friendly burst rate limiter
@@ -52,7 +52,7 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 ## Faz 3 — Web Frontend, Gwent Board, Three.js VFX, Audio & User Panel
 - [x] Development-only kitchen sink: inspect real UI components and replay rarity, targeting, motion and audio effects without setting up a match
 - [x] Auth screen (Login / Invite Registration / Pending Approval notice)
-- [ ] Navigation shell (Lobby, Deck Builder, Profile & Stats Panel, Sandbox, Admin Panel, API Keys) — Play, Decks, Sandbox and Profile are in place; Admin and API Keys remain
+- [x] Navigation shell (Lobby, Deck Builder, Profile & Stats Panel, Sandbox, Admin Panel, API Keys)
 - [x] Modern Gwent Match Board (PC + Landscape mobile layout, 3D tilt/foil cards, drag-and-drop & tap targeting, Framer Motion card flight)
 - [x] Three.js transparent WebGL VFX & ambient table layer (toggleable for low-end devices)
 - [x] Four distinct rarity frames and glint/particle treatments, with readable static variants for reduced motion

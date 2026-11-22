@@ -216,6 +216,7 @@ export async function buildApp(
     usersRepo,
     sessionsRepo,
     invitesRepo,
+    apiKeysRepo,
     packService,
     orchestrator,
   });

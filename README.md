@@ -39,23 +39,9 @@ pnpm dev
 
 ### Seating two players
 
-The web slice intentionally has no admin panel yet. Create a one-use invite with the admin API, then register through the web form with that code:
+Sign in as the seeded administrator and open **Admin** in the main navigation. The invite panel creates generated or custom codes with a use limit and optional expiry, and lists each code's uses and status. Send the code to a friend, who registers through the normal **Request access** form: a valid invite seats them immediately as an active player.
 
-```bash
-# 1. Sign in as admin and keep the session cookie. Use your .env password.
-curl -c /tmp/opendeck-admin.cookies \
-  -H 'content-type: application/json' \
-  -d '{"username":"admin","password":"<your ADMIN_PASSWORD>"}' \
-  http://localhost:3001/api/v1/auth/login
-
-# 2. Create one invite per player (use the returned invite.code in the web form).
-curl -b /tmp/opendeck-admin.cookies \
-  -H 'content-type: application/json' \
-  -d '{"maxUses":1}' \
-  http://localhost:3001/api/v1/admin/invites
-```
-
-Registration without a code creates a **pending** access request. Approve it through the admin API (`GET /api/v1/admin/users`, then `POST /api/v1/admin/users/:id/approve`) or the future admin panel. Pending accounts cannot sign in until approved.
+Registration without a code creates a **pending** access request. The same **Admin** page lists waiting players; **Approve** makes the account active immediately, while **Reject** removes the request. Pending accounts cannot sign in until approved. The administrator can also ban and restore accounts, and reload packs after changing files on disk. Every management action still requires a browser session; Bot/LLM API keys cannot reach the admin routes.
 
 ### Watching a table
 
@@ -146,7 +132,6 @@ The remembered session is scoped to the signed-in user id, so switching accounts
 
 - The browser slice uses the starter pack's two preset decks plus player-created decks. The strategic PvE opponent is available in vs-bot sandbox and room bot configuration, but its strength is experimental: the historical final 64-seed run was P1-first only, on the base starter pack before the pending rebalance, and was slightly below the heuristic (116–129–11); it is not a validated improvement or a uniform seat/first-player result. Heuristic remains the default/recommended policy. A fresh post-rebalance evaluation with both first-player directions is pre-registered but not yet run. The external bot SDK remains a later milestone.
 - Pack hot reload is administrator-only in the sandbox panel because it is a process-wide registry change. A non-admin sees the locked state and can ask an administrator to reload.
-- Admin invite creation and account approval are API-only.
 - Explicitly leaving a waiting or finished room frees the server seat and clears readiness. There is no concede flow for an **active** match: **Leave table** is refused, and the client keeps the room code and board for recovery. A spectator can leave an active match at any time without touching it.
 - The starter pack ships no card voice or emote audio clips. The client therefore synthesizes every table SFX locally; Howler plays pack-provided clips as soon as a pack supplies `sfxPlay`/`sfxActive`/`sfxDestroy` or an emote `sfx`.
 - The production bundle includes Three.js, Framer Motion and Howler in one ~1.1 MB chunk (about 300 kB gzipped). Code-splitting the effects layer is a later optimization.

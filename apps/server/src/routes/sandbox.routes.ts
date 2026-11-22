@@ -17,7 +17,7 @@ export function registerSandboxRoutes(
   },
 ): void {
   const { authService, sandboxService } = deps;
-  const authOnly = [authService.requireAuth()];
+  const authOnly = [authService.requireAuth({ sessionOnly: true })];
 
   app.post(
     "/api/v1/sandbox/matches",

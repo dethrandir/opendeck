@@ -13,11 +13,12 @@ export function registerPacksRoutes(
   },
 ): void {
   const { config, authService, packService } = deps;
+  const playAuth = [authService.requireAuth({ scope: "play" })];
 
   app.get(
     "/api/v1/packs",
     {
-      preHandler: [authService.requireAuth()],
+      preHandler: playAuth,
       schema: {
         tags: ["Packs"],
         summary: "List loaded content packs, cards, and preset decks",
@@ -38,7 +39,9 @@ export function registerPacksRoutes(
   app.get<{ Params: { packId: string; "*": string } }>(
     "/api/v1/assets/:packId/*",
     {
-      preHandler: [authService.requireAuth({ allowQueryToken: true })],
+      preHandler: [
+        authService.requireAuth({ allowQueryToken: true, scope: "play" }),
+      ],
       schema: {
         tags: ["Packs"],
         summary: "Serve auth-gated pack asset with strict path containment",

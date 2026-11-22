@@ -1,14 +1,25 @@
 import type {
+  AdminInviteCreateResponse,
+  AdminInviteDeleteResponse,
+  AdminInvitesListResponse,
+  AdminUserActionResponse,
+  AdminUsersListResponse,
   ApiErrorResponse,
   AuthResponse,
+  CreateApiKeyRequest,
+  CreateApiKeyResponse,
   CreateDeckRequest,
+  CreateInviteRequest,
   DeckDefinition,
   DeckResponse,
   DeleteDeckResponse,
+  ListApiKeysResponse,
   MatchActionInput,
   MatchActionResponse,
   MatchStateResponse,
+  PackReloadResponse,
   PacksListResponse,
+  RevokeApiKeyResponse,
   RoomState,
   UpdateDeckRequest,
   UserStatsResponse,
@@ -164,5 +175,57 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ action }),
       },
+    ),
+
+  // Admin
+  adminUsers: () => request<AdminUsersListResponse>("/api/v1/admin/users"),
+  approveUser: (userId: string) =>
+    request<AdminUserActionResponse>(
+      `/api/v1/admin/users/${encodeURIComponent(userId)}/approve`,
+      { method: "POST" },
+    ),
+  rejectUser: (userId: string) =>
+    request<AdminUserActionResponse>(
+      `/api/v1/admin/users/${encodeURIComponent(userId)}/reject`,
+      { method: "POST" },
+    ),
+  banUser: (userId: string) =>
+    request<AdminUserActionResponse>(
+      `/api/v1/admin/users/${encodeURIComponent(userId)}/ban`,
+      { method: "POST" },
+    ),
+  unbanUser: (userId: string) =>
+    request<AdminUserActionResponse>(
+      `/api/v1/admin/users/${encodeURIComponent(userId)}/unban`,
+      { method: "POST" },
+    ),
+  adminInvites: () =>
+    request<AdminInvitesListResponse>("/api/v1/admin/invites"),
+  createInvite: (input: CreateInviteRequest) =>
+    request<AdminInviteCreateResponse>("/api/v1/admin/invites", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  deleteInvite: (inviteId: string) =>
+    request<AdminInviteDeleteResponse>(
+      `/api/v1/admin/invites/${encodeURIComponent(inviteId)}`,
+      { method: "DELETE" },
+    ),
+  reloadPacks: () =>
+    request<PackReloadResponse>("/api/v1/admin/packs/reload", {
+      method: "POST",
+    }),
+
+  // API keys (session-only management)
+  apiKeys: () => request<ListApiKeysResponse>("/api/v1/api-keys"),
+  createApiKey: (input: CreateApiKeyRequest) =>
+    request<CreateApiKeyResponse>("/api/v1/api-keys", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  revokeApiKey: (keyId: string) =>
+    request<RevokeApiKeyResponse>(
+      `/api/v1/api-keys/${encodeURIComponent(keyId)}`,
+      { method: "DELETE" },
     ),
 };

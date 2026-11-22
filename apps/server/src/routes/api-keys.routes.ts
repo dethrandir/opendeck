@@ -15,7 +15,9 @@ export function registerApiKeysRoutes(
   },
 ): void {
   const { authService, apiKeysRepo, orchestrator } = deps;
-  const authOnly = [authService.requireAuth()];
+  // Key management is deliberately session-only: a bot key can never mint,
+  // list or revoke keys, even when its owner is an administrator.
+  const authOnly = [authService.requireAuth({ sessionOnly: true })];
 
   app.get(
     "/api/v1/api-keys",
@@ -31,7 +33,10 @@ export function registerApiKeysRoutes(
       const keys = apiKeysRepo
         .listByUser(request.authUser!.id)
         .map(toApiKeyMetadata);
-      return reply.code(200).send({ apiKeys: keys });
+      return reply
+        .code(200)
+        .header("cache-control", "no-store")
+        .send({ apiKeys: keys });
     },
   );
 
@@ -66,10 +71,13 @@ export function registerApiKeysRoutes(
         scopes: parsed.data.scopes,
       });
 
-      return reply.code(201).send({
-        apiKey: toApiKeyMetadata(row),
-        plaintextKey: generated.plaintextKey,
-      });
+      return reply
+        .code(201)
+        .header("cache-control", "no-store")
+        .send({
+          apiKey: toApiKeyMetadata(row),
+          plaintextKey: generated.plaintextKey,
+        });
     },
   );
 

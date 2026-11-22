@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { CreateInviteRequestSchema } from "@opendeck/shared";
 import type { AuthService } from "../auth/auth-service.js";
 import { generateInviteCode } from "../auth/crypto.js";
+import type { ApiKeysRepo } from "../db/repos/api-keys-repo.js";
 import type { InvitesRepo } from "../db/repos/invites-repo.js";
 import type { SessionsRepo } from "../db/repos/sessions-repo.js";
 import {
@@ -20,6 +21,7 @@ export function registerAdminRoutes(
     usersRepo: UsersRepo;
     sessionsRepo: SessionsRepo;
     invitesRepo: InvitesRepo;
+    apiKeysRepo: ApiKeysRepo;
     packService: PackService;
     orchestrator: MatchOrchestrator;
   },
@@ -29,6 +31,7 @@ export function registerAdminRoutes(
     usersRepo,
     sessionsRepo,
     invitesRepo,
+    apiKeysRepo,
     packService,
     orchestrator,
   } = deps;
@@ -166,6 +169,7 @@ export function registerAdminRoutes(
       }
       const updated = usersRepo.updateStatus(target.id, "banned")!;
       sessionsRepo.deleteAllForUser(target.id);
+      apiKeysRepo.revokeAllForUser(target.id);
       orchestrator.disconnectUserSockets(target.id);
 
       return reply.code(200).send({
@@ -173,6 +177,45 @@ export function registerAdminRoutes(
         user: toPublicUser(updated),
         id: updated.id,
         status: "banned",
+      });
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    "/api/v1/admin/users/:id/unban",
+    {
+      preHandler: adminOnly,
+      schema: {
+        tags: ["Admin"],
+        summary: "Restore a banned user account",
+        security: [{ cookieAuth: [] }, { bearerAuth: [] }],
+        params: {
+          type: "object",
+          properties: { id: { type: "string" } },
+          required: ["id"],
+        },
+      },
+    },
+    async (request, reply) => {
+      const target = usersRepo.findById(request.params.id);
+      if (!target || target.role === "bot") {
+        return reply.code(404).send({
+          code: "USER_NOT_FOUND",
+          message: "User not found",
+        });
+      }
+      if (target.status !== "banned") {
+        return reply.code(400).send({
+          code: "INVALID_USER_STATE",
+          message: "Only banned users can be unbanned",
+        });
+      }
+      const updated = usersRepo.updateStatus(target.id, "active")!;
+      return reply.code(200).send({
+        ok: true,
+        user: toPublicUser(updated),
+        id: updated.id,
+        status: "active",
       });
     },
   );

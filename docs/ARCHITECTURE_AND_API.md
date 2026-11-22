@@ -91,6 +91,11 @@ Each accepted action commits its step, new events and activity timestamp in one 
 - `GET /api/v1/sandbox/matches/:id/logs` — Fetch `ctx:log` and contained Lua error entries, owner only.
 - `DELETE /api/v1/sandbox/matches/:id` — Owner-only explicit disposal used by **New sandbox**. Returns `409 SANDBOX_BUSY` while a reset/action is in flight.
 - `POST /api/v1/admin/packs/reload` — Administrator-only process-wide `/packs` hot reload. The sandbox panel exposes it only to admins; a non-admin receives `403`.
+- `GET /api/v1/admin/users`, `POST /api/v1/admin/users/:id/approve|reject|ban|unban`, `GET|POST /api/v1/admin/invites`, `DELETE /api/v1/admin/invites/:id` — the built-in **Admin** page uses these to issue and inspect invites, approve or reject pending access requests, and ban/unban accounts. Ban revokes the target's sessions, API keys and live WebSockets; unban restores the account but never resurrects revoked credentials.
+
+#### Bot key scopes and session-only management
+
+A Bot/LLM key carries explicit, declared scopes: `play` (packs/assets and match state/actions), `decks` (deck CRUD), `rooms` (room list/create/join/leave/spectate/rematch) and `stats` (owner statistics). A REST route or WebSocket frame requiring a scope refuses a key that does not declare it (`403 API_KEY_SCOPE_REQUIRED`). Keys never inherit administrator rights and never grant access to server management. Key creation/listing/revocation, the Admin routes, dataset export and sandbox routes are **session-only** (`403 SESSION_AUTH_REQUIRED` for keys), so a leaked bot key cannot mint another key or change access. The full secret is returned once from `POST /api/v1/api-keys`; storage keeps only its prefix and hash, and list responses never include it. Revoking a key immediately closes WebSockets authenticated with it.
 
 Sandbox sessions live in server memory, not SQLite. They are keyed to `ownerUserId`, so the state/action/spawn/reset/log/dispose routes return `401` without a session and `403` for another user. The sandbox is REST-only; it does not touch rooms, WebSocket seats, match history or stats.
 

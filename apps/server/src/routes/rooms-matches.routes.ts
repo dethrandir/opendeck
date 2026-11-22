@@ -23,12 +23,14 @@ export function registerRoomsAndMatchesRoutes(
   },
 ): void {
   const { authService, orchestrator, statsRepo, packService } = deps;
-  const authOnly = [authService.requireAuth()];
+  const roomsAuth = [authService.requireAuth({ scope: "rooms" })];
+  const playAuth = [authService.requireAuth({ scope: "play" })];
+  const statsAuth = [authService.requireAuth({ scope: "stats" })];
 
   app.get(
     "/api/v1/rooms",
     {
-      preHandler: authOnly,
+      preHandler: roomsAuth,
       schema: {
         tags: ["Rooms"],
         summary: "List active and waiting rooms",
@@ -43,7 +45,7 @@ export function registerRoomsAndMatchesRoutes(
   app.post(
     "/api/v1/rooms",
     {
-      preHandler: authOnly,
+      preHandler: roomsAuth,
       schema: {
         tags: ["Rooms"],
         summary: "Create a PvP or vs-Bot room",
@@ -77,7 +79,7 @@ export function registerRoomsAndMatchesRoutes(
   app.post<{ Params: { code: string } }>(
     "/api/v1/rooms/:code/join",
     {
-      preHandler: authOnly,
+      preHandler: roomsAuth,
       schema: {
         tags: ["Rooms"],
         summary: "Join a waiting room as a player",
@@ -120,7 +122,7 @@ export function registerRoomsAndMatchesRoutes(
   app.post<{ Params: { code: string } }>(
     "/api/v1/rooms/:code/leave",
     {
-      preHandler: authOnly,
+      preHandler: roomsAuth,
       schema: {
         tags: ["Rooms"],
         summary: "Leave a waiting/finished room and clear the seat",
@@ -153,7 +155,7 @@ export function registerRoomsAndMatchesRoutes(
   app.post<{ Params: { code: string } }>(
     "/api/v1/rooms/:code/spectate",
     {
-      preHandler: authOnly,
+      preHandler: roomsAuth,
       schema: {
         tags: ["Rooms"],
         summary: "Join a room as a spectator",
@@ -186,7 +188,7 @@ export function registerRoomsAndMatchesRoutes(
   app.post<{ Params: { code: string } }>(
     "/api/v1/rooms/:code/bot",
     {
-      preHandler: authOnly,
+      preHandler: roomsAuth,
       schema: {
         tags: ["Rooms"],
         summary: "Add built-in bot opponent to a waiting room",
@@ -229,7 +231,7 @@ export function registerRoomsAndMatchesRoutes(
   app.post<{ Params: { code: string } }>(
     "/api/v1/rooms/:code/rematch",
     {
-      preHandler: authOnly,
+      preHandler: roomsAuth,
       schema: {
         tags: ["Rooms"],
         summary: "Reset a finished room for a rematch",
@@ -262,7 +264,7 @@ export function registerRoomsAndMatchesRoutes(
   app.get<{ Params: { id: string } }>(
     "/api/v1/matches/:id/state",
     {
-      preHandler: authOnly,
+      preHandler: playAuth,
       schema: {
         tags: ["Matches"],
         summary: "Get fog-of-war filtered MatchObservation + legalActions",
@@ -292,7 +294,7 @@ export function registerRoomsAndMatchesRoutes(
   app.post<{ Params: { id: string } }>(
     "/api/v1/matches/:id/action",
     {
-      preHandler: authOnly,
+      preHandler: playAuth,
       schema: {
         tags: ["Matches"],
         summary: "Submit a match action via REST (synced with WebSocket clients)",
@@ -335,7 +337,7 @@ export function registerRoomsAndMatchesRoutes(
   app.get(
     "/api/v1/users/me/stats",
     {
-      preHandler: authOnly,
+      preHandler: statsAuth,
       schema: {
         tags: ["Stats"],
         summary: "Get current user's match aggregates, top cards, rivalries, and recent matches",

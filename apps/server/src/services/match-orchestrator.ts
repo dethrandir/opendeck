@@ -39,6 +39,8 @@ export interface WsConnectionState {
   id: string;
   user: UserRow | null;
   apiKeyId: string | null;
+  /** Declared scopes when authenticated by a Bot/LLM key; null for sessions. */
+  apiKeyScopes?: string[] | null;
   socket: WsSocketLike;
   currentRoomCode: string | null;
 }
