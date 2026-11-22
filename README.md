@@ -80,14 +80,14 @@ Open `http://localhost:3001`. The server serves the built SPA and the API from t
 Production mode refuses to boot with the example placeholder `SESSION_SECRET` or `ADMIN_PASSWORD`; provide unique values (session secret 32+ characters, admin password 12+ characters) in the environment or the repo-root `.env`. `WEB_DIST_DIR`, `PACKS_DIR` and `DATABASE_PATH` may stay relative to the repo root.
 
 ## Docker / private deployment
-The container image builds the shared packages, engine, server and Vite client, then runs the server as the unprivileged `node` user. Compose adds a private nginx proxy for REST, `/ws` and the SPA, persists SQLite in a named volume and bind-mounts `./packs` read-only.
+The container image builds the shared packages, engine, server and Vite client, then runs the server as the unprivileged `node` user. Compose adds a private nginx proxy for REST, `/ws` and the SPA, persists SQLite in a named volume, bind-mounts `./packs` read-only, and trusts forwarded client addresses only from its fixed nginx address.
 ```bash
-cp deploy/production.env.example deploy/production.env
-# Replace SESSION_SECRET and ADMIN_PASSWORD; set APP_ORIGIN and COOKIE_SECURE.
-docker compose --env-file deploy/production.env up -d --build
+cp deploy/local-smoke.env.example deploy/local-smoke.env
+# Replace SESSION_SECRET and ADMIN_PASSWORD. This profile is loopback-only plain HTTP.
+docker compose --env-file deploy/local-smoke.env up -d --build
 curl --fail http://127.0.0.1:8080/health
 ```
-The published port is loopback-only (`127.0.0.1:8080`). Put host nginx with TLS or a Cloudflare Tunnel in front of it; the documented production hostname is `opendeck.stellarchon.com` as a **DNS-only** Cloudflare record. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for HTTPS, WebSocket proxying, backups, persistence, updates and troubleshooting.
+The published port is loopback-only (`127.0.0.1:8080`). For production, use `deploy/production.env.example` with `COOKIE_SECURE=true` and `APP_ORIGIN=https://opendeck.stellarchon.com`, then put host nginx with TLS or a Cloudflare Tunnel in front of it. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for certificate-free first issuance, WebSocket proxying, backups/restore, proxy trust and troubleshooting.
 
 ## Tests
 
