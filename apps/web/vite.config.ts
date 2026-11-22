@@ -4,6 +4,8 @@ import react from "@vitejs/plugin-react";
 
 const backend = process.env.OPENDECK_SERVER_URL ?? "http://127.0.0.1:3001";
 const webPort = Number.parseInt(process.env.WEB_PORT ?? "5173", 10);
+const cliPortIndex = process.argv.indexOf("--port");
+const cachePort = cliPortIndex < 0 ? webPort : Number(process.argv[cliPortIndex + 1]);
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 
 /**
@@ -70,6 +72,11 @@ function kitchenSinkDevPlugin(): Plugin {
 }
 
 export default defineConfig({
+  // The playtest and browser tests run independent Vite servers concurrently.
+  // Their optimized React modules must never overwrite each other's cache.
+  cacheDir: `node_modules/.vite-${Number.isInteger(cachePort) ? cachePort : 5173}`,
+  resolve: { dedupe: ["react", "react-dom"] },
+  optimizeDeps: { entries: ["index.html", "src/dev/kitchen-sink.tsx"] },
   plugins: [react(), kitchenSinkDevPlugin()],
   server: {
     port: Number.isFinite(webPort) && webPort > 0 ? webPort : 5173,
