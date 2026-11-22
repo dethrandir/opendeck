@@ -63,7 +63,8 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 ## Faz 4 — Solo Sandbox, Bot/LLM SDK & Docker Deployment
 - [ ] Durable, versioned records of all server-hosted PvP, PvE and sandbox episodes, including interrupted games; private JSONL dataset export and replay verification
 - [ ] Private owner playtest of the release candidate; public launch requires explicit approval after play
-- [x] Built-in strategic PvE opponent: deterministic utility scorer with bounded lookahead over legal row/target/mulligan/pass/order/leader choices, balancing crowns, round outcomes, hand cards and leader charges using only player-visible observations. Verify with targeted decisions, legality/hidden-information checks and a paired seeded benchmark against the heuristic baseline; report decision latency and outcomes.
+- [x] Built-in strategic PvE opponent **available (experimental)**: deterministic utility scorer with bounded lookahead over legal row/target/mulligan/pass/order/leader choices, mandatory heuristic prior/fallback, and only player-visible observations. Targeted decisions, both-seat hidden-information checks, forced fallback, unique-control paired benchmarks and latency are covered.
+- [ ] Validate strategic strength: the pre-registered 64-seed held-out run is slightly below the heuristic (116–129–11; paired 19 better / 27 worse; McNemar p = 0.302; Wilson 95% 0.412–0.536), not a validated improvement. Heuristic remains the default/recommended opponent until a fresh paired evaluation favors strategic.
 - [x] Solo Sandbox UI (control both sides or play vs Bot, card spawner, live Lua log console, `/packs` hot-reload)
   - [x] REST-only authenticated panel, refresh recovery, both seats or strategic/heuristic/random bot, legal actions, card spawner, Lua log/error console, reset and administrator-only pack hot reload
 - [ ] `packages/sdk`: TypeScript Bot SDK + Python Heuristic Bot & Python LLM Agent example
