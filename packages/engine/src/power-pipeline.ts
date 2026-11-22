@@ -1,3 +1,4 @@
+import { LuaMultiReturn } from "wasmoon";
 import {
   StatusMapSchema,
   type BoardRow,
@@ -1062,9 +1063,16 @@ export function buildLuaCtx(
     get_meta: (cardArg: unknown, key: string) => {
       const id = resolveInstanceId(cardArg) ?? opts.selfInstanceId;
       const ent = findEntityById(state, id);
-      if (!ent) return undefined;
-      const val = ent.meta[key];
-      return val === null || val === undefined ? undefined : val;
+      const val = ent?.meta[key];
+      // A JS `undefined` is converted by wasmoon into zero Lua return values,
+      // not nil. That shifts surrounding call arguments (e.g. in
+      // `string.format("%s", ctx:get_meta(...))`). Return exactly one nil so
+      // absent/deleted keys behave like a real Lua nil, while false, 0 and ""
+      // are still returned unchanged.
+      if (val === null || val === undefined) {
+        return LuaMultiReturn.of(undefined);
+      }
+      return val;
     },
 
     emit_vfx: (vfxType: string, payload?: Record<string, unknown>) => {

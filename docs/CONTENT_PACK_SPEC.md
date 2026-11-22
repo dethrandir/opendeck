@@ -144,7 +144,7 @@ function valid_targets(ctx, self, phase) end
 - `ctx:draw(owner, count)` — Draws cards from deck to hand.
 - `ctx:spawn(owner, cardId, row)` — Spawns a token/unit on a row.
 - `ctx:move(card, targetRow)` — Moves unit to `"melee"` or `"ranged"`.
-- `ctx:set_meta(card, key, value)` / `ctx:get_meta(card, key)` — Custom script counters.
+- `ctx:set_meta(card, key, value)` / `ctx:get_meta(card, key)` — Custom script counters. `set_meta` with `nil` deletes the key. `get_meta` returns exactly one Lua `nil` for an absent or deleted key (never zero return values), and preserves other falsy values such as `false`, `0`, and `""` unchanged.
 
 #### Effects & Telemetry
 - `ctx:emit_vfx(vfxType, payload)` — Sends visual effect event to clients (e.g. `"rally_wave"`, `"meteor"`, `"lightning"`, `"shield_pop"`).
