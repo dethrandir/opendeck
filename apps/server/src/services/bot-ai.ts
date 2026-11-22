@@ -37,7 +37,9 @@ export function chooseBotAction(
   difficulty: BotDifficulty = "heuristic",
 ): MatchActionInput | null {
   if (difficulty === "strategic") {
-    return chooseBotDecision(observation, botSide, difficulty)?.action ?? null;
+    const decision = chooseBotDecision(observation, botSide, difficulty);
+    if (decision) return decision.action;
+    return chooseBaselineAction(observation, botSide, "heuristic");
   }
   return chooseBaselineAction(observation, botSide, difficulty);
 }
