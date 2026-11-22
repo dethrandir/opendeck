@@ -628,6 +628,9 @@ describe("@opendeck/shared schemas", () => {
       ).toContain("play");
 
       expect(SandboxCreateRequestSchema.parse({}).mode).toBe("control_both");
+      expect(SandboxCreateRequestSchema.parse({}).botStrategy).toBe(
+        "heuristic",
+      );
       expect(
         SandboxSpawnRequestSchema.parse({
           side: "p1",
@@ -644,6 +647,7 @@ describe("@opendeck/shared schemas", () => {
         SandboxStateResponseSchema.parse({
           matchId: "sb_1",
           mode: "control_both",
+          botStrategy: "strategic",
           observations: {
             p1: {
               matchId: "sb_1",

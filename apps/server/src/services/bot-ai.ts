@@ -1,11 +1,17 @@
 import type {
   ActionTarget,
+  BotDifficulty,
   LegalAction,
   MatchActionInput,
   MatchObservation,
   PlayerSide,
   TargetSpec,
 } from "@opendeck/shared";
+import {
+  chooseStrategicAction,
+  type StrategicDecision,
+  type StrategicSearchBudget,
+} from "./bot-strategy.js";
 
 function toActionTarget(spec: TargetSpec | undefined): ActionTarget | undefined {
   if (!spec) return undefined;
@@ -26,6 +32,21 @@ function toActionTarget(spec: TargetSpec | undefined): ActionTarget | undefined 
 }
 
 export function chooseBotAction(
+  observation: MatchObservation,
+  botSide: PlayerSide,
+  difficulty: BotDifficulty = "heuristic",
+): MatchActionInput | null {
+  if (difficulty === "strategic") {
+    return chooseBotDecision(observation, botSide, difficulty)?.action ?? null;
+  }
+  return chooseBaselineAction(observation, botSide, difficulty);
+}
+
+/**
+ * Existing policies, retained as baselines and as a fallback path. They are
+ * intentionally simple and remain selectable from the sandbox/room APIs.
+ */
+export function chooseBaselineAction(
   observation: MatchObservation,
   botSide: PlayerSide,
   difficulty: "heuristic" | "random" = "heuristic",
@@ -103,6 +124,25 @@ export function chooseBotAction(
   if (passAction) return { type: "pass" };
   const first = legal[0];
   return first ? legalActionToInput(first) : null;
+}
+
+export function chooseBotDecision(
+  observation: MatchObservation,
+  botSide: PlayerSide,
+  difficulty: BotDifficulty = "heuristic",
+  budget?: StrategicSearchBudget,
+): StrategicDecision | null {
+  if (difficulty !== "strategic") return null;
+  const prior =
+    observation.phase === "playing"
+      ? chooseBaselineAction(observation, botSide, "heuristic")
+      : undefined;
+  return chooseStrategicAction(
+    observation,
+    botSide,
+    budget,
+    prior ?? undefined,
+  );
 }
 
 function legalActionToInput(action: LegalAction): MatchActionInput {

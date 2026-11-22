@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CardDefinitionSchema } from "./card.js";
 import {
   BoardRowSchema,
+  BotDifficultySchema,
   PlayerSideSchema,
   UserRoleSchema,
   UserStatusSchema,
@@ -210,6 +211,7 @@ export type DeleteDeckResponse = z.infer<typeof DeleteDeckResponseSchema>;
 export const CreateRoomRequestSchema = z.object({
   mode: z.enum(["pvp", "bot"]).default("pvp"),
   deckId: z.string().min(1).optional(),
+  difficulty: BotDifficultySchema.default("heuristic").optional(),
 });
 export type CreateRoomRequest = z.infer<typeof CreateRoomRequestSchema>;
 
@@ -220,7 +222,7 @@ export type JoinRoomRequest = z.infer<typeof JoinRoomRequestSchema>;
 
 export const AddBotToRoomRequestSchema = z.object({
   deckId: z.string().min(1).optional(),
-  difficulty: z.enum(["heuristic", "random"]).default("heuristic").optional(),
+  difficulty: BotDifficultySchema.default("heuristic").optional(),
 });
 export type AddBotToRoomRequest = z.infer<typeof AddBotToRoomRequestSchema>;
 
@@ -298,6 +300,7 @@ export const SandboxCreateRequestSchema = z.object({
   p2DeckId: z.string().min(1).optional(),
   seed: z.string().min(1).optional(),
   skipMulligan: z.boolean().default(true),
+  botStrategy: BotDifficultySchema.default("heuristic"),
 });
 export type SandboxCreateRequest = z.infer<typeof SandboxCreateRequestSchema>;
 
@@ -320,6 +323,7 @@ export const SandboxResetRequestSchema = z.object({
   p2DeckId: z.string().min(1).optional(),
   seed: z.string().min(1).optional(),
   skipMulligan: z.boolean().default(true),
+  botStrategy: BotDifficultySchema.optional(),
 });
 export type SandboxResetRequest = z.infer<typeof SandboxResetRequestSchema>;
 
@@ -336,6 +340,7 @@ export type SandboxLogEntry = z.infer<typeof SandboxLogEntrySchema>;
 export const SandboxStateResponseSchema = z.object({
   matchId: z.string().min(1),
   mode: SandboxModeSchema,
+  botStrategy: BotDifficultySchema.default("heuristic"),
   observations: z.object({
     p1: MatchObservationSchema,
     p2: MatchObservationSchema,

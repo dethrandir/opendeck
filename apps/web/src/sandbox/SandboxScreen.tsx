@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type {
   BoardRow,
+  BotDifficulty,
   CardDefinition,
   LegalAction,
   MatchActionInput,
@@ -48,6 +49,7 @@ const LOG_POLL_MS = 4_000;
 interface StoredSandboxSession {
   matchId: string;
   mode: SandboxMode;
+  botStrategy: BotDifficulty;
   p1DeckId: string;
   p2DeckId: string;
 }
@@ -60,6 +62,10 @@ function readStoredSession(): StoredSandboxSession | null {
     if (
       typeof parsed.matchId !== "string" ||
       (parsed.mode !== "control_both" && parsed.mode !== "vs_bot") ||
+      (parsed.botStrategy !== undefined &&
+        parsed.botStrategy !== "random" &&
+        parsed.botStrategy !== "heuristic" &&
+        parsed.botStrategy !== "strategic") ||
       typeof parsed.p1DeckId !== "string" ||
       typeof parsed.p2DeckId !== "string"
     ) {
@@ -68,6 +74,7 @@ function readStoredSession(): StoredSandboxSession | null {
     return {
       matchId: parsed.matchId,
       mode: parsed.mode,
+      botStrategy: parsed.botStrategy ?? "heuristic",
       p1DeckId: parsed.p1DeckId,
       p2DeckId: parsed.p2DeckId,
     };
@@ -181,6 +188,7 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
   const loadCatalog = useAppStore((state) => state.loadCatalog);
 
   const [mode, setMode] = useState<SandboxMode>("control_both");
+  const [botStrategy, setBotStrategy] = useState<BotDifficulty>("heuristic");
   const [p1DeckId, setP1DeckId] = useState("");
   const [p2DeckId, setP2DeckId] = useState("");
   const [seed, setSeed] = useState("");
@@ -268,6 +276,7 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
         if (cancelled) return;
         setSession(next);
         setMode(next.mode);
+        setBotStrategy(next.botStrategy);
         setP1DeckId(stored.p1DeckId);
         setP2DeckId(stored.p2DeckId);
         if (stored.mode === "vs_bot") setControlSide("p1");
@@ -364,6 +373,7 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
     setSession(next);
     setControlSide(nextSide);
     setMode(next.mode);
+    setBotStrategy(next.botStrategy);
     setExpired(false);
     setSelection((current) =>
       options.keepSelection
@@ -373,6 +383,7 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
     writeStoredSession({
       matchId: next.matchId,
       mode: next.mode,
+      botStrategy: next.botStrategy,
       p1DeckId,
       p2DeckId,
     });
@@ -423,12 +434,21 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
       p1DeckId,
       p2DeckId,
       skipMulligan,
+      botStrategy,
       ...(seed.trim() ? { seed: seed.trim() } : {}),
     };
     const next = await run("create", () => sandboxApi.create(input), {
       followSide: "p1",
     });
-    if (next) writeStoredSession({ matchId: next.matchId, mode: next.mode, p1DeckId, p2DeckId });
+    if (next) {
+      writeStoredSession({
+        matchId: next.matchId,
+        mode: next.mode,
+        botStrategy: next.botStrategy,
+        p1DeckId,
+        p2DeckId,
+      });
+    }
   }
 
   async function resetSandbox(): Promise<void> {
@@ -437,6 +457,7 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
       p1DeckId,
       p2DeckId,
       skipMulligan,
+      botStrategy,
       ...(seed.trim() ? { seed: seed.trim() } : {}),
     };
     await run("reset", () => sandboxApi.reset(session.matchId, input));
@@ -687,6 +708,8 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
           <SandboxSetup
             mode={mode}
             setMode={setMode}
+            botStrategy={botStrategy}
+            setBotStrategy={setBotStrategy}
             decks={decks}
             cards={cards}
             p1DeckId={p1DeckId}
@@ -711,7 +734,7 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
                 <h1>Break the table.</h1>
                 <p className="sandbox-toolbar-copy">
                   {mode === "vs_bot"
-                    ? "You hold P1. The built-in bot answers for P2."
+                    ? `You hold P1. The ${session?.botStrategy ?? botStrategy} bot answers for P2.`
                     : "You hold both hands. Switch seats whenever you want."}
                 </p>
               </div>
@@ -784,7 +807,9 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
                     <h2>Whose hand?</h2>
                   </div>
                   <span className="sandbox-mode-chip">
-                    {mode === "vs_bot" ? "vs bot" : "both sides"}
+                    {mode === "vs_bot"
+                      ? `vs ${session?.botStrategy ?? botStrategy} bot`
+                      : "both sides"}
                   </span>
                 </div>
 
@@ -1318,6 +1343,8 @@ export function SandboxScreen({ nav }: { nav?: ReactNode }) {
           <SandboxSetup
             mode={mode}
             setMode={setMode}
+            botStrategy={botStrategy}
+            setBotStrategy={setBotStrategy}
             decks={decks}
             cards={cards}
             p1DeckId={p1DeckId}
@@ -1378,6 +1405,8 @@ function selectionPrompt(selection: Selection): string {
 function SandboxSetup({
   mode,
   setMode,
+  botStrategy,
+  setBotStrategy,
   decks,
   cards,
   p1DeckId,
@@ -1396,6 +1425,8 @@ function SandboxSetup({
 }: {
   mode: SandboxMode;
   setMode: (mode: SandboxMode) => void;
+  botStrategy: BotDifficulty;
+  setBotStrategy: (strategy: BotDifficulty) => void;
   decks: Array<{ id: string; name: string; cardIds: string[]; leaderCardId: string }>;
   cards: Record<string, CardDefinition>;
   p1DeckId: string;
@@ -1486,10 +1517,29 @@ function SandboxSetup({
             <Play size={17} />
             <span>
               <strong>Play vs built-in bot</strong>
-              <small>You hold P1; the existing heuristic answers.</small>
+              <small>You hold P1; choose the bot policy below.</small>
             </span>
           </button>
         </div>
+
+        {mode === "vs_bot" ? (
+          <label className="field">
+            <span>Bot strategy</span>
+            <select
+              data-testid="sandbox-bot-strategy"
+              value={botStrategy}
+              onChange={(event) =>
+                setBotStrategy(event.target.value as BotDifficulty)
+              }
+            >
+              <option value="strategic">
+                Strategic — bounded public-information lookahead
+              </option>
+              <option value="heuristic">Heuristic — baseline fallback</option>
+              <option value="random">Random — experimental baseline</option>
+            </select>
+          </label>
+        ) : null}
 
         <label className="field">
           <span>P1 deck</span>

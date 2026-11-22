@@ -61,8 +61,8 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 - [ ] User Stats & Profile Panel (win rate, streaks, top cards, rivalries, match history)
 
 ## Faz 4 — Solo Sandbox, Bot/LLM SDK & Docker Deployment
-- [ ] Built-in strategic PvE opponent: score legal moves with bounded lookahead, balancing round wins against card advantage using player-visible information
+- [x] Built-in strategic PvE opponent: deterministic utility scorer with bounded lookahead over legal row/target/mulligan/pass/order/leader choices, balancing crowns, round outcomes, hand cards and leader charges using only player-visible observations. Verify with targeted decisions, legality/hidden-information checks and a paired seeded benchmark against the heuristic baseline; report decision latency and outcomes.
 - [x] Solo Sandbox UI (control both sides or play vs Bot, card spawner, live Lua log console, `/packs` hot-reload)
-  - [x] REST-only authenticated panel, refresh recovery, both seats or heuristic bot, legal actions, card spawner, Lua log/error console, reset and administrator-only pack hot reload
+  - [x] REST-only authenticated panel, refresh recovery, both seats or strategic/heuristic/random bot, legal actions, card spawner, Lua log/error console, reset and administrator-only pack hot reload
 - [ ] `packages/sdk`: TypeScript Bot SDK + Python Heuristic Bot & Python LLM Agent example
 - [ ] `Dockerfile`, `docker-compose.yml`, and Subdomain Reverse Proxy / Cloudflare Tunnel guide

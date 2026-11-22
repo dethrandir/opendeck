@@ -10,6 +10,7 @@ import {
   type MatchSession,
 } from "@opendeck/engine";
 import type {
+  BotDifficulty,
   MatchActionInput,
   MatchEvent,
   MatchObservation,
@@ -43,7 +44,7 @@ export interface WsConnectionState {
 
 interface InternalRoom {
   state: RoomState;
-  botDifficulty: "heuristic" | "random";
+  botDifficulty: BotDifficulty;
   starting: boolean;
 }
 
@@ -52,7 +53,7 @@ interface ActiveMatchRecord {
   roomCode: string;
   seed: string;
   mode: "pvp" | "bot";
-  botDifficulty: "heuristic" | "random";
+  botDifficulty: BotDifficulty;
   playerUserIds: { p1: string; p2: string };
   session: MatchSession;
 }
@@ -188,7 +189,11 @@ export class MatchOrchestrator {
 
   createRoom(
     host: UserRow,
-    input: { mode: "pvp" | "bot"; deckId?: string },
+    input: {
+      mode: "pvp" | "bot";
+      deckId?: string;
+      difficulty?: BotDifficulty;
+    },
   ): RoomState {
     let code = generateRoomCode();
     while (this.rooms.has(code)) {
@@ -247,7 +252,7 @@ export class MatchOrchestrator {
 
     this.rooms.set(code, {
       state: room,
-      botDifficulty: "heuristic",
+      botDifficulty: input.difficulty ?? "heuristic",
       starting: false,
     });
     return this.cloneRoom(room);
@@ -347,7 +352,7 @@ export class MatchOrchestrator {
   addBotToRoom(
     code: string,
     user: UserRow,
-    input: { deckId?: string; difficulty?: "heuristic" | "random" } = {},
+    input: { deckId?: string; difficulty?: BotDifficulty } = {},
   ): RoomState {
     const entry = this.requireRoomEntry(code);
     const room = entry.state;

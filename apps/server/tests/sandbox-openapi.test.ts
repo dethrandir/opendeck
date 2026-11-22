@@ -91,10 +91,23 @@ describe("Features #28 & #29: Solo Sandbox API & OpenAPI 3.1 Docs", () => {
       method: "POST",
       url: "/api/v1/sandbox/matches",
       headers: { cookie: adminCookie },
-      payload: { mode: "vs_bot", skipMulligan: true },
+      payload: {
+        mode: "vs_bot",
+        skipMulligan: true,
+        botStrategy: "strategic",
+      },
     });
     expect(vsBotRes.statusCode).toBe(201);
+    expect(vsBotRes.json().botStrategy).toBe("strategic");
     const botMatchId = vsBotRes.json().matchId;
+    const resetBot = await app.inject({
+      method: "POST",
+      url: `/api/v1/sandbox/matches/${botMatchId}/reset`,
+      headers: { cookie: adminCookie },
+      payload: { skipMulligan: true, botStrategy: "random" },
+    });
+    expect(resetBot.statusCode).toBe(200);
+    expect(resetBot.json().botStrategy).toBe("random");
     const p1Pass = await app.inject({
       method: "POST",
       url: `/api/v1/sandbox/matches/${botMatchId}/action`,

@@ -338,13 +338,26 @@ end
       await page.waitForSelector('[data-testid="sandbox-start"]');
       await page.clickSelector('[data-testid="sandbox-mode-vs-bot"]');
       await page.waitForSelector('[data-testid="sandbox-p1-deck"]:not([disabled])');
+      await setSelect(page, "sandbox-bot-strategy", "strategic");
       await page.clickSelector('[data-testid="sandbox-start"]');
       await page.waitForSelector('[data-testid="sandbox-board"]', 25_000);
       await waitFor(
         page,
         `document.querySelector('[data-testid="sandbox-control-p2"]').disabled === true`,
       );
-      expect(await text(page, ".sandbox-toolbar-copy")).toContain("bot");
+      expect(await text(page, ".sandbox-toolbar-copy")).toContain("strategic");
+
+      const botStored = await page.evaluate<{
+        matchId: string;
+        botStrategy: string;
+      } | null>(
+        `(() => {
+          const raw = localStorage.getItem("opendeck.sandbox.session.v1");
+          return raw ? JSON.parse(raw) : null;
+        })()`,
+      );
+      expect(botStored?.matchId).toMatch(/^sandbox_/);
+      expect(botStored?.botStrategy).toBe("strategic");
 
       // Both seats can also finish a real mulligan, one after the other.
       await page.clickSelector('[data-testid="sandbox-new"]');

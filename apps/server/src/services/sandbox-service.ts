@@ -11,6 +11,7 @@ import {
 } from "@opendeck/engine";
 import type {
   BoardRow,
+  BotDifficulty,
   MatchActionInput,
   PlayerSide,
   SandboxLogEntry,
@@ -26,6 +27,7 @@ interface SandboxEntry {
   matchId: string;
   ownerUserId: string;
   mode: SandboxMode;
+  botStrategy: BotDifficulty;
   p1DeckId: string;
   p2DeckId: string;
   session: MatchSession;
@@ -47,6 +49,7 @@ export class SandboxService {
       p2DeckId?: string;
       seed?: string;
       skipMulligan: boolean;
+      botStrategy?: BotDifficulty;
     },
   ): Promise<SandboxStateResponse> {
     const matchId = `sandbox_${crypto.randomUUID()}`;
@@ -66,6 +69,7 @@ export class SandboxService {
       matchId,
       ownerUserId,
       mode: input.mode,
+      botStrategy: input.botStrategy ?? "heuristic",
       p1DeckId,
       p2DeckId,
       session,
@@ -170,6 +174,7 @@ export class SandboxService {
       p2DeckId?: string;
       seed?: string;
       skipMulligan: boolean;
+      botStrategy?: BotDifficulty;
     },
   ): Promise<SandboxStateResponse> {
     const entry = this.requireOwned(matchId, ownerUserId);
@@ -179,6 +184,7 @@ export class SandboxService {
     disposeMatch(entry.session);
     entry.p1DeckId = p1DeckId;
     entry.p2DeckId = p2DeckId;
+    entry.botStrategy = input.botStrategy ?? entry.botStrategy;
     entry.session = await this.buildSession(
       matchId,
       ownerUserId,
@@ -255,7 +261,11 @@ export class SandboxService {
         !entry.session.sides.p2.passed;
       if (!canMulligan && !canPlay) break;
 
-      const act = chooseBotAction(getObservation(entry.session, "p2"), "p2");
+      const act = chooseBotAction(
+        getObservation(entry.session, "p2"),
+        "p2",
+        entry.botStrategy,
+      );
       if (!act) break;
       applyAction(entry.session, "p2", act);
     }
@@ -265,6 +275,7 @@ export class SandboxService {
     return {
       matchId: entry.matchId,
       mode: entry.mode,
+      botStrategy: entry.botStrategy,
       observations: {
         p1: getObservation(entry.session, "p1"),
         p2: getObservation(entry.session, "p2"),

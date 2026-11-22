@@ -60,20 +60,24 @@ Uses Node's native `node:sqlite` (`DatabaseSync`) with WAL mode, versioned SQL m
 ### REST Endpoints (`/api/v1/...`, OpenAPI 3.1 at `/api/docs`)
 - `GET /api/v1/packs` — Loaded packs, cards, leaders, emotes.
 - `GET /api/v1/decks`, `POST /api/v1/decks`, `PUT /api/v1/decks/:id`, `DELETE /api/v1/decks/:id`
-- `GET /api/v1/rooms`, `POST /api/v1/rooms`, `POST /api/v1/rooms/:code/join`, `POST /api/v1/rooms/:code/spectate`
+- `GET /api/v1/rooms`, `POST /api/v1/rooms` (`mode`, `deckId`, optional `difficulty`), `POST /api/v1/rooms/:code/join`, `POST /api/v1/rooms/:code/spectate`, `POST /api/v1/rooms/:code/bot` (`difficulty`)
 - `GET /api/v1/matches/:id/state` — Fog-of-war filtered `MatchObservation` + **`legalActions`**.
 - `POST /api/v1/matches/:id/action` — Submit a legal action via REST (great for turn-based LLM scripts!).
 - `GET /api/v1/users/me/stats` — Full User Panel stats (aggregates, top cards, rivalries, match history).
 - `POST /api/v1/api-keys` — Generate personal Bot/LLM API keys.
-- `POST /api/v1/sandbox/matches` — Create a solo sandbox (`control_both` or `vs_bot`) for the signed-in owner.
+- `POST /api/v1/sandbox/matches` — Create a solo sandbox (`control_both` or `vs_bot`) for the signed-in owner. `botStrategy` accepts `strategic`, `heuristic` or `random` (default `heuristic`).
 - `GET /api/v1/sandbox/matches/:id` — Owner-only `MatchObservation`s for P1, P2 and spectator, plus Lua logs.
 - `POST /api/v1/sandbox/matches/:id/action` — Submit `{ side, action }`; the engine still validates the action against that side.
 - `POST /api/v1/sandbox/matches/:id/spawn` — Spawn a loaded non-leader card into a hand or board row for either side.
-- `POST /api/v1/sandbox/matches/:id/reset` — Dispose the prior Lua sandbox and deal a fresh table.
+- `POST /api/v1/sandbox/matches/:id/reset` — Dispose the prior Lua sandbox and deal a fresh table; an optional `botStrategy` changes the bot policy.
 - `GET /api/v1/sandbox/matches/:id/logs` — Fetch `ctx:log` and contained Lua error entries, owner only.
 - `POST /api/v1/admin/packs/reload` — Administrator-only process-wide `/packs` hot reload. The sandbox panel exposes it only to admins; a non-admin receives `403`.
 
 Sandbox sessions live in server memory, not SQLite. They are keyed to `ownerUserId`, so the state/action/spawn/reset/log routes return `401` without a session and `403` for another user. The sandbox is REST-only; it does not touch rooms, WebSocket seats, match history or stats. See the solo sandbox section in `README.md` for the player flow.
+
+### Built-in PvE policies
+
+`random` and `heuristic` are the original baselines. `strategic` is a deterministic utility search over the bot's own `MatchObservation`: every candidate is taken from `legalActions`, including row/target variants, mulligans, orders, leaders, pass and end-turn. The lookahead expands at most 2 plies and 160 nodes from at most 32 root candidates. Its score values crown equity, round outcome, board margin, cards in hand, leader charges and whether either side has passed; once the opponent has passed and the bot is ahead, extra power is capped so the bot takes the round at minimum cost. A first-round blowout preserves resources, while a deciding round justifies spending. The search never receives a `MatchSession`; simulated effects are approximate and never read the opponent hand or deck order. The heuristic action is retained as a small prior and as the explicit fallback policy so the approximate model cannot silently replace a sound baseline. `GET`/`POST` room bot configuration uses the same `difficulty` enum, and `SandboxStateResponse.botStrategy` reports the active policy.
 
 ### WebSocket Protocol (`/ws`, Standard RFC 6455 JSON Frames)
 Client -> Server:

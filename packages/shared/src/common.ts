@@ -74,6 +74,17 @@ export type MatchPhase = z.infer<typeof MatchPhaseSchema>;
 export const MatchModeSchema = z.enum(["pvp", "bot", "sandbox"]);
 export type MatchMode = z.infer<typeof MatchModeSchema>;
 
+/**
+ * Built-in bot policies. `strategic` is a deterministic public-information
+ * search; `heuristic` and `random` remain available as baselines/fallbacks.
+ */
+export const BotDifficultySchema = z.enum([
+  "random",
+  "heuristic",
+  "strategic",
+]);
+export type BotDifficulty = z.infer<typeof BotDifficultySchema>;
+
 export const MatchResultSchema = z.enum(["win", "loss", "draw"]);
 export type MatchResult = z.infer<typeof MatchResultSchema>;
 
