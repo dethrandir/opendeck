@@ -2,7 +2,7 @@
 
 We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting sandbox, API protocol, and auth/stats services.
 
-**Current milestone: playable browser PvP and solo sandbox.** Use the existing server and engine to take two players from sign-in through a completed match, and give authenticated players a private sandbox for both seats or the built-in bot. Then finish deck building, player panels, deployment and the strategic PvE opponent. External bot tooling follows the player experience.
+**Current milestone: make the duel feel like a game.** PvP, deck building, player profiles and the solo sandbox are playable. The first owner playtest found that the interface feels like a website: cards and text are too small, and plays lack visual impact. Prioritize the [playtest backlog](../TODO.md): card scale and inspection, leader layout, animation, turn pacing and Turkish localization. PvE tuning and external bot tooling are deferred. The early playtest is not approval to launch.
 
 **Verified 2026-11-22 — Task 1 browser slice:** `@opendeck/web` now provides cookie-authenticated sign-in, invite/pending registration, lobby, preset decks, create/join/ready, a responsive two-player board with mulligan, legal row/target actions, pass, rounds, results and refresh recovery. `pnpm test:e2e:web` drives two independent browser players through a real match and a mid-match reload. Details and limitations are in `README.md` and `.superpowers/sdd/2026-11-22-playable-game/task-1-report.md`.
 
@@ -46,7 +46,7 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 - [x] Deck CRUD API + Preset deck listing
 - [x] Room manager (create/join/spectate/ready/rematch) + WebSocket live match orchestration
 - [x] Clash Royale emote broadcast with spam-friendly burst rate limiter
-- [ ] Stats ingestion on match completion + User Stats Panel endpoints
+- [x] Stats ingestion on match completion + User Stats Panel endpoints
 - [ ] OpenAPI 3.1 docs + Bot REST/WS integration tests
 
 ## Faz 3 — Web Frontend, Gwent Board, Three.js VFX, Audio & User Panel
@@ -61,7 +61,7 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
   - [x] Emote drawer, animated bubbles with per-tone effects, persisted mute and animated match log
   - [x] Spectator HUD (lobby live tables, read-only board/log, private hands, reactions, refresh-safe role, clean exit)
 - [x] Deck Builder (leader selector, provision and skilled-unit slot counters, tag/rarity search, card preview)
-- [ ] User Stats & Profile Panel (win rate, streaks, top cards, rivalries, match history)
+- [x] User Stats & Profile Panel (win rate, streaks, top cards, rivalries, match history)
 
 ## Faz 4 — Solo Sandbox, Bot/LLM SDK & Docker Deployment
 - [x] Durable, versioned records of all server-hosted PvP, PvE and sandbox episodes, including interrupted games; private JSONL dataset export and replay verification
@@ -71,7 +71,7 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
   - Verified with real PvP (including rematch), strategic bot, `control_both` and `vs_bot` sandbox matches, a SIGKILL/restart of a temporary local server, cross-role auth, hidden/mulligan/hand-spawn redaction, tamper rejection for every hash class, 500-boundary pagination and replay after a live pack edit/hot reload. See `.superpowers/sdd/2026-11-22-playable-game/task-4-dataset-report.md`.
 - [ ] Private owner playtest of the release candidate; public launch requires explicit approval after play
 - [x] Built-in strategic PvE opponent **available (experimental)**: deterministic utility scorer with bounded lookahead over legal row/target/mulligan/pass/order/leader choices, mandatory heuristic prior/fallback, and only player-visible observations. Targeted decisions, both-seat hidden-information checks, forced fallback, unique-control paired benchmarks and latency are covered.
-- [ ] Validate strategic strength: the historical 64-seed held-out run is slightly below the heuristic (116–129–11; paired 19 better / 27 worse), **P1-first only** and **base starter pack pre-rebalance** (pack SHA-256 `a8977e50…`), not a validated improvement. Its independence-assuming estimates are descriptive; the harness now computes seed-cluster bootstrap/permutation inference. Heuristic remains the default/recommended opponent. A fresh post-rebalance evaluation (`strategy-postrebalance-001..064`, both first-player directions, approved pack hash gate) is pre-registered but not yet run.
+- [ ] Validate strategic strength: the pre-registered 64-seed held-out run is slightly below the heuristic (116–129–11; paired 19 better / 27 worse; McNemar p = 0.302; Wilson 95% 0.412–0.536), not a validated improvement. Heuristic remains the default/recommended opponent until a fresh paired evaluation favors strategic.
 - [x] Solo Sandbox UI (control both sides or play vs Bot, card spawner, live Lua log console, `/packs` hot-reload)
   - [x] REST-only authenticated panel, refresh recovery, both seats or strategic/heuristic/random bot, legal actions, card spawner, Lua log/error console, reset and administrator-only pack hot reload
 - [ ] `packages/sdk`: TypeScript Bot SDK + Python Heuristic Bot & Python LLM Agent example

@@ -3,6 +3,8 @@
 ## 1. Vision
 **OpenDeck** is a private, friend-group-first 1v1 strategy card game built on **Modern Gwent** fundamentals with a **fully moddable JSON + Lua 5.4 content pack engine**. Content packs can represent anything—historical figures, fantasy characters, internet memes, streamers, or inside jokes—complete with custom quotes, frames, portraits, audio voice lines, and Clash Royale-style taunts.
 
+The duel should feel like playing cards across a table, not operating a website. Card art, readable power and the impact of a play take precedence over panels and controls. A player should be able to follow a card from hand to target and understand its effect without reading the battle log. Judge presentation by playing a full duel at normal zoom, not by the number of effects implemented.
+
 ## 2. Core Gameplay Loop (Modern Gwent)
 - **Format:** 1v1 Duel, **Best of 3 Rounds** (first player to 2 round crowns wins; tied round awards a crown to both players).
 - **Board:** 2 rows per player:
