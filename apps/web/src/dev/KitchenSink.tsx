@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type {
+  BoardRow,
   CardRarity,
   MatchEvent,
   ObservedBoardCard,
@@ -221,6 +222,15 @@ export function KitchenSink() {
     });
   }
 
+  function chooseRow(row: BoardRow): void {
+    setTargetFeedback(`Chosen: p1 ${row} row.`);
+    appendEvent("sfx_played", {
+      soundKey: "card:play",
+      side: "p1",
+      row,
+    });
+  }
+
   function damageCombatCard(): void {
     setCombatCard((current) => {
       const damage = current.damage + 3;
@@ -433,7 +443,7 @@ export function KitchenSink() {
                   selection={activeSelection}
                   legalActions={FIXTURE_OBSERVATION.legalActions}
                   legalRowSide={selectionMode === "card" ? "p1" : null}
-                  onRow={() => undefined}
+                  onRow={chooseRow}
                   onTarget={chooseTarget}
                   onOrder={() => undefined}
                   onLeader={() => undefined}
@@ -452,7 +462,7 @@ export function KitchenSink() {
                   selection={activeSelection}
                   legalActions={FIXTURE_OBSERVATION.legalActions}
                   legalRowSide={selectionMode === "card" ? "p1" : null}
-                  onRow={() => undefined}
+                  onRow={chooseRow}
                   onTarget={chooseTarget}
                   onOrder={() => undefined}
                   onLeader={() => undefined}

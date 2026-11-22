@@ -28,7 +28,28 @@ export function cardPackId(cardId: string): string {
   return split > 0 ? cardId.slice(0, split) : cardId;
 }
 
+export type AssetUrlResolver = (
+  packId: string,
+  relativePath: string,
+) => string | null;
+
+let devAssetUrlResolver: AssetUrlResolver | null = null;
+
+/**
+ * Development-only asset switch used by the kitchen sink. It is installed by
+ * `src/dev/gallery-assets.ts` before the gallery mounts and never by the real
+ * client, so normal pack art still goes through the authenticated asset API.
+ * The resolver is allowlisted; returning null falls back to that API.
+ */
+export function setAssetUrlResolverForDev(
+  resolver: AssetUrlResolver | null,
+): void {
+  devAssetUrlResolver = resolver;
+}
+
 export function assetUrl(packId: string, relativePath: string): string {
+  const resolved = devAssetUrlResolver?.(packId, relativePath);
+  if (resolved) return resolved;
   const safePath = relativePath
     .split("/")
     .filter((part) => part.length > 0)

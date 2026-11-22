@@ -164,6 +164,24 @@ async function textOf(page: CdpPage, selector: string): Promise<string> {
   );
 }
 
+async function waitForImage(
+  page: CdpPage,
+  selector: string,
+  timeoutMs = 6_000,
+): Promise<void> {
+  await waitFor(
+    async () =>
+      page.evaluate<boolean>(
+        `(() => {
+          const img = document.querySelector(${JSON.stringify(selector)});
+          return Boolean(img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0);
+        })()`,
+      ),
+    timeoutMs,
+    `loaded image ${selector}`,
+  );
+}
+
 async function cueState(
   page: CdpPage,
 ): Promise<{ last: string | null; count: number }> {
@@ -204,6 +222,23 @@ describe("Tier 4 — development kitchen sink", () => {
         false,
       );
 
+      // The dev server must not shadow the authenticated asset API or serve
+      // pack scripts/decks. With the backend dead, these requests cannot 200.
+      const portraitProbe = await fetch(
+        `${vite.url}/api/v1/assets/starter-chaos/assets/images/red-guard.svg`,
+      ).catch(() => null);
+      expect(portraitProbe?.ok ?? false).toBe(false);
+      if (portraitProbe) {
+        expect(await portraitProbe.text()).not.toContain("<svg");
+      }
+      const scriptProbe = await fetch(
+        `${vite.url}/api/v1/assets/starter-chaos/scripts/gandalf.lua`,
+      ).catch(() => null);
+      expect(scriptProbe?.ok ?? false).toBe(false);
+      if (scriptProbe) {
+        expect(await scriptProbe.text()).not.toContain("function");
+      }
+
       browser = await launchBrowser({
         viewport: { width: 1440, height: 1000 },
         chromeArgs: ["--autoplay-policy=no-user-gesture-required"],
@@ -231,6 +266,31 @@ describe("Tier 4 — development kitchen sink", () => {
         { rarity: "legendary", frame: "ornate", label: "Legendary" },
       ]);
 
+      // Offline art is an explicit checked-in import, not an API shadow. Both
+      // a portrait and the seeded opponent emote must decode in the browser.
+      await waitForImage(
+        page,
+        '[data-testid="rarity-preview"][data-rarity="common"] img',
+      );
+      await waitForImage(page, '[data-testid="emote-bubble"] img');
+      const imageSources = await page.evaluate<string[]>(
+        `Array.from(document.querySelectorAll('img')).map((img) => img.currentSrc || img.src)`,
+      );
+      expect(imageSources.length).toBeGreaterThan(0);
+      expect(
+        imageSources.every(
+          (src) =>
+            src.startsWith("data:image/svg+xml") ||
+            src.includes("/@fs/") ||
+            src.startsWith("/src/"),
+        ),
+        "gallery art is served by the explicit Vite import path",
+      ).toBe(true);
+      expect(
+        imageSources.some((src) => src.includes("/api/v1/assets/")),
+        "gallery art never requests the production asset endpoint",
+      ).toBe(false);
+
       // Targeting is the real board control, not a drawn mock.
       await page.clickSelector('[data-testid="target-mode-card"]');
       await page.waitForSelector(
@@ -247,6 +307,24 @@ describe("Tier 4 — development kitchen sink", () => {
           ),
         4_000,
         "target feedback",
+      );
+
+      // A legal row is also a real control on the shared board.
+      await page.clickSelector(
+        '[data-testid="board-stage"] [data-testid="row"][data-side="p1"][data-row="ranged"]',
+      );
+      await waitFor(
+        async () =>
+          (await textOf(page, '[data-testid="target-feedback"]')).includes(
+            "p1 ranged row",
+          ),
+        4_000,
+        "row target feedback",
+      );
+      await waitFor(
+        async () => (await cueState(page)).last === "sfx:card:play",
+        4_000,
+        "row cue",
       );
 
       // Card flight uses the shared hook and the shared flight layer.
@@ -292,6 +370,7 @@ describe("Tier 4 — development kitchen sink", () => {
       // Emote drawer and bubbles are the real match presentation.
       await page.clickSelector(".ks-emote-stage .emote-toggle");
       await page.waitForSelector('[data-testid="emote-button"]', 5_000);
+      await waitForImage(page, '[data-testid="emote-button"] img');
       await page.clickSelector('[data-testid="emote-button"]');
       await waitFor(
         async () =>

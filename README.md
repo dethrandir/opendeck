@@ -111,7 +111,7 @@ The page uses the real card, board, targeting, battle-log, emote, settings and e
 - a synthesized sound board, the real **Sound**, **Emote art** and **Particles & motion** switches, plus a reduced-motion preview;
 - the latest event-derived cue state (`data-last-cue`, `data-cue-count`) on the real Three.js table layer.
 
-The assets are served from the checked-out starter pack by the Vite middleware, so the page still renders when the game backend is stopped. `tests/e2e/tier4/web-kitchen-sink.tier4.test.ts` loads it against a dead backend, replays a legendary entrance twice, exercises every control, compares the four static frames at low effects, and checks the production bundle and preview route.
+The eleven allowlisted portraits and emotes are explicit Vite imports from the checked-in starter pack (`src/dev/gallery-assets.ts`), so the page still renders when the game backend is stopped and the normal client keeps using authenticated `/api/v1/assets`. There is no filesystem-serving middleware or API shadow. `tests/e2e/tier4/web-kitchen-sink.tier4.test.ts` loads it against a dead backend, checks the allowlisted art actually decodes, replays a legendary entrance twice, exercises every control including row targeting, compares the four static frames at low effects, and checks the production bundle and preview route.
 
 ## Current limitations
 

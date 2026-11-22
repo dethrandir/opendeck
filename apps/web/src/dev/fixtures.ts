@@ -3,6 +3,7 @@ import type {
   LegalAction,
   MatchEvent,
   MatchObservation,
+  ObservedAbility,
   ObservedBoardCard,
   ObservedHandCard,
   ObservedLeader,
@@ -32,12 +33,45 @@ function statuses(overrides: Partial<StatusMap> = {}): StatusMap {
   };
 }
 
-const DEPLOY_ABILITY = {
-  trigger: "deploy" as const,
-  name: "Fixture Deploy",
-  description: "Deterministic preview ability.",
-  targeting: "none" as const,
+/**
+ * The identity, art, stats and ability text below are copied from the checked-in
+ * starter pack. `tests/gallery-fixtures.test.ts` compares them to the pack JSON
+ * so a content change cannot silently drift the bench.
+ */
+const FIXTURE_ABILITIES: Record<string, ObservedAbility> = {
+  "starter-chaos:red-guard": {
+    trigger: "deploy",
+    name: "Omuz Omuza",
+    description:
+      "Sahada başka bir 'historical' müttefik varsa kendine +2 güç kazanır.",
+    targeting: "none",
+  },
+  "starter-chaos:troll-spy": {
+    trigger: "deploy",
+    name: "İstihbarat Sızdır",
+    description:
+      "Casus (Spy): Rakibin sahasına 3 güçle iner; sen destenden 1 kart çekersin.",
+    targeting: "none",
+  },
+  "starter-chaos:harry-potter": {
+    trigger: "deploy",
+    name: "Görünmezlik Pelerini",
+    description:
+      "Kendine Hedef Alınamaz (Immune) ve Kalkan (Shield) kazanır; rastgele bir rakip birime 2 hasar verir.",
+    targeting: "none",
+  },
+  "starter-chaos:gandalf": {
+    trigger: "deploy",
+    name: "You Shall Not Pass!",
+    description:
+      "Rakibin Ön Hattındaki (Melee) en güçlü birime 3 hasar verir ve onu Kilitler (Lock).",
+    targeting: "none",
+  },
 };
+
+function ability(cardId: string): ObservedAbility {
+  return FIXTURE_ABILITIES[cardId]!;
+}
 
 /** Public card definitions used by cue rarity lookup and the battle log. */
 export const FIXTURE_CARDS: CardDefinitionIndex = {
@@ -52,7 +86,7 @@ export const FIXTURE_CARDS: CardDefinitionIndex = {
     armor: 1,
     provision: 4,
     row: "melee",
-    ability: DEPLOY_ABILITY,
+    ability: ability("starter-chaos:red-guard"),
     assets: portrait("red-guard"),
   },
   "starter-chaos:troll-spy": {
@@ -66,7 +100,7 @@ export const FIXTURE_CARDS: CardDefinitionIndex = {
     armor: 0,
     provision: 7,
     row: "any",
-    ability: DEPLOY_ABILITY,
+    ability: ability("starter-chaos:troll-spy"),
     assets: portrait("troll-spy"),
   },
   "starter-chaos:harry-potter": {
@@ -80,7 +114,7 @@ export const FIXTURE_CARDS: CardDefinitionIndex = {
     armor: 0,
     provision: 8,
     row: "ranged",
-    ability: DEPLOY_ABILITY,
+    ability: ability("starter-chaos:harry-potter"),
     assets: portrait("harry-potter"),
   },
   "starter-chaos:gandalf": {
@@ -94,14 +128,21 @@ export const FIXTURE_CARDS: CardDefinitionIndex = {
     armor: 0,
     provision: 11,
     row: "ranged",
-    ability: DEPLOY_ABILITY,
+    ability: ability("starter-chaos:gandalf"),
     assets: portrait("gandalf"),
   },
 };
 
 const RARITY_CARD: Record<
   CardRarity,
-  { cardId: string; name: string; art: string; power: number; provision: number }
+  {
+    cardId: string;
+    name: string;
+    art: string;
+    power: number;
+    provision: number;
+    armor: number;
+  }
 > = {
   common: {
     cardId: "starter-chaos:red-guard",
@@ -109,6 +150,7 @@ const RARITY_CARD: Record<
     art: "red-guard",
     power: 5,
     provision: 4,
+    armor: 1,
   },
   rare: {
     cardId: "starter-chaos:troll-spy",
@@ -116,6 +158,7 @@ const RARITY_CARD: Record<
     art: "troll-spy",
     power: 3,
     provision: 7,
+    armor: 0,
   },
   epic: {
     cardId: "starter-chaos:harry-potter",
@@ -123,6 +166,7 @@ const RARITY_CARD: Record<
     art: "harry-potter",
     power: 4,
     provision: 8,
+    armor: 0,
   },
   legendary: {
     cardId: "starter-chaos:gandalf",
@@ -130,6 +174,7 @@ const RARITY_CARD: Record<
     art: "gandalf",
     power: 6,
     provision: 11,
+    armor: 0,
   },
 };
 
@@ -160,6 +205,7 @@ export const RARITY_FIXTURES: Array<{
       owner: "p1",
       position: 0,
       art: entry.art,
+      armor: entry.armor,
     }),
   };
 });
@@ -180,6 +226,7 @@ interface BoardCardInput {
   art: string;
   damage?: number;
   boost?: number;
+  armor?: number;
   statuses?: Partial<StatusMap>;
   ability?: ObservedBoardCard["ability"];
 }
@@ -193,7 +240,7 @@ function boardCard(input: BoardCardInput): ObservedBoardCard {
     name: input.name,
     type: "unit",
     rarity: input.rarity,
-    tags: [],
+    tags: FIXTURE_CARDS[input.cardId]?.tags ?? [],
     owner: input.owner,
     row: input.row,
     position: input.position,
@@ -202,14 +249,14 @@ function boardCard(input: BoardCardInput): ObservedBoardCard {
     damage,
     auraModifier: 0,
     effectivePower: Math.max(0, input.basePower + boost - damage),
-    armor: 0,
+    armor: input.armor ?? 0,
     statuses: statuses(input.statuses),
     charges: 0,
     cooldown: 0,
     locked: false,
     zeal: false,
     canActivateOrder: false,
-    ...(input.ability ? { ability: input.ability } : {}),
+    ability: input.ability ?? ability(input.cardId),
     assets: portrait(input.art),
   };
 }
@@ -226,13 +273,13 @@ function handCard(
     name: entry.name,
     type: "unit",
     rarity,
-    tags: [],
-    keywords: [],
+    tags: FIXTURE_CARDS[entry.cardId]?.tags ?? [],
+    keywords: FIXTURE_CARDS[entry.cardId]?.keywords ?? [],
     basePower: entry.power,
-    armor: 0,
+    armor: entry.armor,
     provision: entry.provision,
     row,
-    ability: DEPLOY_ABILITY,
+    ability: ability(entry.cardId),
     assets: portrait(entry.art),
   };
 }
@@ -242,24 +289,28 @@ function leader(
   cardId: string,
   name: string,
   art: string,
+  tags: string[],
   abilityName: string,
+  abilityDescription: string,
   targeting: "ally_unit" | "enemy_unit",
+  charges: number,
 ): ObservedLeader {
   return {
     instanceId,
     cardId,
     name,
     rarity: "legendary",
-    tags: ["leader"],
+    tags,
     provisionBonus: 15,
     ability: {
       trigger: "order",
       name: abilityName,
-      description: "Deterministic fixture leader ability.",
+      description: abilityDescription,
       targeting,
-      charges: 2,
+      charges,
+      zeal: true,
     },
-    charges: 2,
+    charges,
     cooldown: 0,
     available: true,
     assets: portrait(art),
@@ -336,7 +387,7 @@ export const FIXTURE_OBSERVATION: MatchObservation = {
           owner: "p1",
           position: 0,
           art: "red-guard",
-          boost: 1,
+          armor: 1,
         }),
       ],
       ranged: [
@@ -359,8 +410,11 @@ export const FIXTURE_OBSERVATION: MatchObservation = {
       "starter-chaos:iron-marshal",
       "Demir Mareşal",
       "iron-marshal",
+      ["historical", "leader"],
       "Demir Takviye",
+      "Hedef müttefik birime +3 güç ve 2 Zırh verir. (2 Şarj)",
       "ally_unit",
+      2,
     ),
     handCount: 4,
     hand: [
@@ -415,8 +469,11 @@ export const FIXTURE_OBSERVATION: MatchObservation = {
       "starter-chaos:archmage-troll",
       "Kaos Büyücüsü",
       "archmage-troll",
+      ["fantasy", "meme", "wizard", "leader"],
       "Kaos Kıvılcımı",
+      "Hedef rakip birime 3 hasar verir. Hedef yok olursa 1 kart çekersin. (1 Şarj)",
       "enemy_unit",
+      1,
     ),
     handCount: 6,
     deckCount: 15,
