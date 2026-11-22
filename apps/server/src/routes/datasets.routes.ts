@@ -127,6 +127,12 @@ export function registerDatasetsRoutes(
           message: "episodeId must be an episode id",
         });
       }
+      if (episodeId && !episodesRepo.findById(episodeId)) {
+        return reply.code(404).send({
+          code: "EPISODE_NOT_FOUND",
+          message: "Episode not found",
+        });
+      }
       const cursor = decodeCursor(request.query.cursor);
       if (request.query.cursor && !cursor) {
         return reply.code(400).send({
@@ -190,6 +196,7 @@ export function registerDatasetsRoutes(
           message: "Invalid cursor",
         });
       }
+      reply.header("cache-control", "no-store");
       const rows = episodesRepo.listEpisodes({
         after,
         limit: limit + 1,
@@ -269,7 +276,16 @@ function* generateExport(input: {
 
       if (view.view === "truth") {
         yield JSON.stringify(buildInitialStateRecord(row)) + "\n";
-      } else if (view.seat === "p1" || view.seat === "p2" || view.seat === "spectator") {
+        for (const viewer of ["p1", "p2", "spectator"] as const) {
+          yield (
+            JSON.stringify(buildInitialObservationRecord(row, viewer)) + "\n"
+          );
+        }
+      } else if (
+        view.seat === "p1" ||
+        view.seat === "p2" ||
+        view.seat === "spectator"
+      ) {
         yield (
           JSON.stringify(buildInitialObservationRecord(row, view.seat)) + "\n"
         );
@@ -283,15 +299,20 @@ function* generateExport(input: {
           eventRow.createdAt,
           view,
           redactEventForViewer,
+          row.schemaVersion,
         );
         yield JSON.stringify(record) + "\n";
       }
 
       const steps = repo.listSteps(row.id);
       for (const step of steps) {
-        const stepRecord = buildStepRecord(step, view);
+        const stepRecord = buildStepRecord(step, view, row.schemaVersion);
         if (stepRecord) yield JSON.stringify(stepRecord) + "\n";
-        for (const observation of buildObservationRecords(step, view)) {
+        for (const observation of buildObservationRecords(
+          step,
+          view,
+          row.schemaVersion,
+        )) {
           yield JSON.stringify(observation) + "\n";
         }
       }

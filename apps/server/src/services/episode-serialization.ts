@@ -5,11 +5,12 @@ import {
   type MatchSession,
   type MatchState,
 } from "@opendeck/engine";
-import type {
-  MatchEvent,
-  MatchObservation,
-  PlayerSide,
-  ViewerSide,
+import {
+  MatchEventTypeSchema,
+  type MatchEvent,
+  type MatchObservation,
+  type PlayerSide,
+  type ViewerSide,
 } from "@opendeck/shared";
 import type {
   EpisodeEventRow,
@@ -200,6 +201,7 @@ export interface InitialStateInput {
   contentSha256: string;
   rules: EpisodeRules;
   startedAt: string;
+  sandboxMode?: "control_both" | "vs_bot";
 }
 
 export function buildInitialState(input: InitialStateInput): Record<string, unknown> {
@@ -209,6 +211,9 @@ export function buildInitialState(input: InitialStateInput): Record<string, unkn
     matchId: input.matchId,
     kind: input.kind,
     mode: input.mode,
+    ...(input.kind === "sandbox" && input.sandboxMode
+      ? { sandboxMode: input.sandboxMode }
+      : {}),
     seed: input.seed,
     firstPlayer: input.firstPlayer,
     resolvedStarterSide: input.resolvedStarterSide,
@@ -319,7 +324,7 @@ export function buildEpisodeRecord(
 ): Record<string, unknown> {
   return {
     type: "episode",
-    schemaVersion: DATASET_SCHEMA_VERSION,
+    schemaVersion: row.schemaVersion,
     episodeId: row.id,
     matchId: row.matchId,
     kind: row.kind,
@@ -329,6 +334,7 @@ export function buildEpisodeRecord(
     interruptionReason: row.interruptionReason,
     rankedEligible: row.rankedEligible,
     recordingStatus: row.recordingStatus,
+    recordingError: row.recordingError,
     startedAt: row.startedAt,
     endedAt: row.endedAt,
     ...(view.view === "truth"
@@ -352,11 +358,21 @@ function initialFirstPlayer(row: EpisodeRow): unknown {
 }
 
 export function buildInitialStateRecord(row: EpisodeRow): Record<string, unknown> {
+  const state = JSON.parse(row.initialStateJson) as unknown;
+  const observations = JSON.parse(row.initialObservationsJson) as Record<
+    "p1" | "p2",
+    MatchObservation
+  >;
   return {
     type: "initial_state",
-    schemaVersion: DATASET_SCHEMA_VERSION,
+    schemaVersion: row.schemaVersion,
     episodeId: row.id,
-    state: JSON.parse(row.initialStateJson) as unknown,
+    initialStateSha256: row.initialStateSha256,
+    initialObservationsSha256: canonicalSha256({
+      p1: observations.p1,
+      p2: observations.p2,
+    }),
+    state,
   };
 }
 
@@ -368,11 +384,16 @@ export function buildInitialObservationRecord(
     string,
     MatchObservation
   >;
+  const pair = {
+    p1: observations.p1,
+    p2: observations.p2,
+  };
   return {
     type: "initial_observation",
-    schemaVersion: DATASET_SCHEMA_VERSION,
+    schemaVersion: row.schemaVersion,
     episodeId: row.id,
     viewer,
+    observationsSha256: canonicalSha256(pair),
     observation: observations[viewer],
   };
 }
@@ -385,22 +406,46 @@ export function buildStepRecord(
     actorKind: string;
     stepKind: string;
     actionJson: string;
+    observationsSha256: string;
     acceptedAt: string;
     eventSeqFirst: number | null;
     eventSeqLast: number | null;
   },
   view: EpisodeView,
+  schemaVersion = DATASET_SCHEMA_VERSION,
 ): Record<string, unknown> | null {
-  if (view.view !== "truth") return null;
+  if (view.view === "seat") {
+    // A seat may train on its own decision only. The opponent's action can
+    // contain private hand instance ids, targets or mulligan choices.
+    if (
+      (view.seat !== "p1" && view.seat !== "p2") ||
+      step.actorSeat !== view.seat
+    ) {
+      return null;
+    }
+    return {
+      type: "step",
+      schemaVersion,
+      episodeId: step.episodeId,
+      ordinal: step.ordinal,
+      seat: step.actorSeat,
+      actorKind: step.actorKind,
+      kind: step.stepKind,
+      action: JSON.parse(step.actionJson) as unknown,
+      acceptedAt: step.acceptedAt,
+      eventSeq: { first: step.eventSeqFirst, last: step.eventSeqLast },
+    };
+  }
   return {
     type: "step",
-    schemaVersion: DATASET_SCHEMA_VERSION,
+    schemaVersion,
     episodeId: step.episodeId,
     ordinal: step.ordinal,
     seat: step.actorSeat,
     actorKind: step.actorKind,
     kind: step.stepKind,
     action: JSON.parse(step.actionJson) as unknown,
+    observationsSha256: step.observationsSha256,
     acceptedAt: step.acceptedAt,
     eventSeq: { first: step.eventSeqFirst, last: step.eventSeqLast },
   };
@@ -414,6 +459,7 @@ export function buildObservationRecords(
     observationsJson: string;
   },
   view: EpisodeView,
+  schemaVersion = DATASET_SCHEMA_VERSION,
 ): Array<Record<string, unknown>> {
   const observations = JSON.parse(step.observationsJson) as Record<
     "p1" | "p2",
@@ -427,7 +473,7 @@ export function buildObservationRecords(
         : [];
   return viewers.map((viewer) => ({
     type: "observation",
-    schemaVersion: DATASET_SCHEMA_VERSION,
+    schemaVersion,
     episodeId: step.episodeId,
     ordinal: step.ordinal,
     seat: step.actorSeat,
@@ -449,18 +495,73 @@ export function eventFromRow(row: EpisodeEventRow): MatchEvent {
   };
 }
 
+const KNOWN_EVENT_TYPES = new Set<string>(MatchEventTypeSchema.options);
+const PRIVATE_EVENT_KEYS = [
+  "cardId",
+  "cardName",
+  "instanceId",
+  "returnedCardId",
+  "drawnCardId",
+  "returnedInstanceId",
+  "drawnInstanceId",
+] as const;
+
+function redactPayloadKeys(
+  payload: Record<string, unknown>,
+): Record<string, unknown> {
+  const out = { ...payload };
+  for (const key of PRIVATE_EVENT_KEYS) delete out[key];
+  return out;
+}
+
+function isHiddenHandEvent(event: MatchEvent): boolean {
+  if (event.type === "card_drawn" || event.type === "mulligan_card") return true;
+  return event.type === "card_spawned" && event.payload.zone === "hand";
+}
+
+/**
+ * Dataset-owned event view allowlist. The engine redactor handles today's
+ * hidden-draw events; this wrapper fails closed for a seat view with no seat and
+ * removes private payload keys from every event type, including future ones.
+ */
+export function eventForView(
+  event: MatchEvent,
+  view: EpisodeView,
+  redact: (event: MatchEvent, viewer: ViewerSide) => MatchEvent,
+): MatchEvent {
+  if (view.view === "truth") return event;
+  if (!view.seat) {
+    throw new Error("seat view requires a seat");
+  }
+  const visible = redact(event, view.seat);
+  let payload: Record<string, unknown>;
+  if (!KNOWN_EVENT_TYPES.has(visible.type)) {
+    payload = { redacted: true };
+  } else if (
+    isHiddenHandEvent(event) &&
+    event.actorSide !== null &&
+    view.seat !== event.actorSide
+  ) {
+    // Keep the viewer's own draw/mulligan ids; hide only the opponent's.
+    payload = redactPayloadKeys(visible.payload);
+  } else {
+    payload = visible.payload;
+  }
+  return { ...visible, payload };
+}
+
 export function buildEventRecord(
   episodeId: string,
   event: MatchEvent,
   createdAt: string,
   view: EpisodeView,
   redact: (event: MatchEvent, viewer: ViewerSide) => MatchEvent,
+  schemaVersion = DATASET_SCHEMA_VERSION,
 ): Record<string, unknown> {
-  const visible =
-    view.view === "truth" || !view.seat ? event : redact(event, view.seat);
+  const visible = eventForView(event, view, redact);
   return {
     type: "event",
-    schemaVersion: DATASET_SCHEMA_VERSION,
+    schemaVersion,
     episodeId,
     seq: visible.seq,
     round: visible.round,
@@ -485,7 +586,7 @@ export function buildFinalRecord(
   if (view.view === "truth") {
     return {
       type: "final",
-      schemaVersion: DATASET_SCHEMA_VERSION,
+      schemaVersion: row.schemaVersion,
       episodeId: row.id,
       status: labelStatus(row),
       interruptionReason: row.interruptionReason,
@@ -493,16 +594,18 @@ export function buildFinalRecord(
       finalStateSha256: row.finalStateSha256,
       observations,
       recordingStatus: row.recordingStatus,
+      recordingError: row.recordingError,
     };
   }
   const seat = view.seat ?? "spectator";
   return {
     type: "final",
-    schemaVersion: DATASET_SCHEMA_VERSION,
+    schemaVersion: row.schemaVersion,
     episodeId: row.id,
     status: labelStatus(row),
     interruptionReason: row.interruptionReason,
     outcome,
+    recordingStatus: row.recordingStatus,
     ...(seat === "p1" || seat === "p2"
       ? { observation: observations?.[seat] ?? null }
       : {}),
@@ -522,6 +625,7 @@ export function buildDatasetHeader(
     ...(view.view === "seat" ? { seat: view.seat } : {}),
     serverVersion: SERVER_VERSION,
     engineVersion: ENGINE_VERSION,
+    rulesVersion: RULES_VERSION,
     buildId,
   };
 }

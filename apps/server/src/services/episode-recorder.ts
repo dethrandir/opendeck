@@ -25,12 +25,12 @@ import {
   buildInitialState,
   buildOutcome,
   buildRules,
+  canonicalSha256,
   captureDecisionObservations,
   finalStateHash,
   newEpisodeId,
   playerPseudonym,
   sanitizeObservation,
-  sha256Hex,
   terminalObservations,
   type DecisionObservations,
 } from "./episode-serialization.js";
@@ -67,10 +67,6 @@ export interface StartEpisodeInput {
   parentEpisodeId?: string | null;
   sandboxMode?: "control_both" | "vs_bot";
   ownerUserId?: string;
-}
-
-export interface RecordedEventInput {
-  events: MatchEvent[];
 }
 
 interface LoggerLike {
@@ -177,7 +173,7 @@ export class EpisodeRecorder {
         episodeId,
         matchId: input.session.matchId,
         kind: input.kind,
-        mode: input.createOptions.mode,
+        mode: input.session.mode,
         seed: input.seed,
         firstPlayer: input.createOptions.firstPlayer,
         resolvedStarterSide: input.session.roundStarterSide,
@@ -197,6 +193,7 @@ export class EpisodeRecorder {
         contentSha256,
         rules,
         startedAt,
+        sandboxMode: input.sandboxMode,
       });
       const initialStateJson = JSON.stringify(initialState);
       const initialObservations = {
@@ -246,7 +243,7 @@ export class EpisodeRecorder {
           contentSha256,
           rulesJson: JSON.stringify(rules),
           initialStateJson,
-          initialStateSha256: `sha256:${sha256Hex(initialStateJson)}`,
+          initialStateSha256: canonicalSha256(initialState),
           initialObservationsJson,
           startedAt,
           lastActivityAt: startedAt,
@@ -261,12 +258,111 @@ export class EpisodeRecorder {
         kind: input.kind,
       };
     } catch (err) {
-      // A row may not exist yet; log without failing the match.
+      const message = err instanceof Error ? err.message : String(err);
       this.logger?.warn(
-        { err: err instanceof Error ? err.message : String(err) },
+        { err: message },
         "episode recording could not start; gameplay continued",
       );
+      // Best effort: leave an auditable degraded row when the store still
+      // accepts writes. If the database itself is down this also fails and the
+      // structured log above is the only evidence.
+      this.recordStartFailure(episodeId, input, message);
       return null;
+    }
+  }
+
+  private recordStartFailure(
+    episodeId: string,
+    input: StartEpisodeInput,
+    message: string,
+  ): void {
+    try {
+      const { snapshot, hash: contentSha256 } = getCachedContentSnapshot(
+        input.registry,
+      );
+      const rules = buildRules(contentSha256, this.buildId);
+      const startedAt = input.session.startedAt || this.timestamp();
+      const initialState = {
+        schemaVersion: DATASET_SCHEMA_VERSION,
+        episodeId,
+        matchId: input.session.matchId,
+        kind: input.kind,
+        mode: input.session.mode,
+        seed: input.seed,
+        firstPlayer: input.createOptions.firstPlayer,
+        resolvedStarterSide: input.session.roundStarterSide,
+        skipMulligan: input.createOptions.skipMulligan,
+        p1: { displayName: "P1" },
+        p2: { displayName: "P2" },
+        contentSha256,
+        rules,
+        startedAt,
+        ...(input.kind === "sandbox" && input.sandboxMode
+          ? { sandboxMode: input.sandboxMode }
+          : {}),
+        recordingStartError: message,
+      };
+      const stateJson = JSON.stringify(initialState);
+      const seatRows = input.seats.map((seat) => ({
+        episodeId,
+        seat: seat.seat,
+        role: seat.role,
+        playerPseudonym: this.pseudonymFor(
+          seat.role === "human" ? (seat.userId ?? input.ownerUserId) : undefined,
+        ),
+        deckId: seat.deckId ?? null,
+        leaderCardId: seat.leaderCardId,
+        cardIdsJson: JSON.stringify(seat.cardIds),
+        botPolicy: seat.botPolicy ?? null,
+        botPolicyVersion:
+          seat.role === "bot"
+            ? (seat.botPolicyVersion ?? BOT_POLICY_VERSION)
+            : null,
+        botDifficulty: seat.botDifficulty ?? seat.botPolicy ?? null,
+      }));
+      this.repo.runInTransaction(() => {
+        this.repo.insertContentSnapshot({
+          sha256: contentSha256,
+          schemaVersion: snapshot.schemaVersion,
+          snapshotJson: canonicalJson(snapshot),
+          createdAt: startedAt,
+        });
+        this.repo.createEpisode({
+          id: episodeId,
+          schemaVersion: DATASET_SCHEMA_VERSION,
+          kind: input.kind,
+          matchId: input.session.matchId,
+          parentEpisodeId: input.parentEpisodeId ?? null,
+          rankedEligible: input.kind !== "sandbox",
+          seed: input.seed,
+          contentSha256,
+          rulesJson: JSON.stringify(rules),
+          initialStateJson: stateJson,
+          initialStateSha256: canonicalSha256(initialState),
+          initialObservationsJson: JSON.stringify({
+            p1: null,
+            p2: null,
+            spectator: null,
+          }),
+          startedAt,
+          lastActivityAt: startedAt,
+        });
+        for (const seat of seatRows) this.repo.insertSeat(seat);
+        this.repo.interruptEpisode({
+          id: episodeId,
+          reason: "recording_start_failed",
+          finalObservationsJson: null,
+          finalStateSha256: null,
+          sandboxLogsJson: null,
+          endedAt: startedAt,
+        });
+        this.repo.markDegraded(episodeId, message);
+      });
+    } catch (err) {
+      this.logger?.warn(
+        { episodeId, err: err instanceof Error ? err.message : String(err) },
+        "could not persist an episode start-failure marker",
+      );
     }
   }
 
@@ -295,7 +391,7 @@ export class EpisodeRecorder {
       const observations = decision ?? {
         p1: { unavailable: true } as unknown as MatchObservation,
         p2: { unavailable: true } as unknown as MatchObservation,
-        sha256: `sha256:${sha256Hex("observations_unavailable")}`,
+        sha256: canonicalSha256("observations_unavailable"),
       };
       const events =
         input.events ?? input.session.events.slice(handle.nextEventIndex);

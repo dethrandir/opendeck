@@ -27,15 +27,121 @@ function cloneJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
+function optional<T>(key: string, value: T | undefined): Record<string, T> {
+  return value === undefined ? {} : { [key]: value };
+}
+
+function projectManifest(manifest: PackManifest): PackManifest {
+  return {
+    id: manifest.id,
+    name: manifest.name,
+    version: manifest.version,
+    author: manifest.author,
+    description: manifest.description,
+    emotes: manifest.emotes.map((emote) => ({
+      id: emote.id,
+      name: emote.name,
+      image: emote.image,
+      ...optional("sfx", emote.sfx),
+      ...optional("text", emote.text),
+      ...optional("tone", emote.tone),
+    })),
+  };
+}
+
+function projectAbility(ability: CardDefinition["ability"]): unknown {
+  if (!ability) return undefined;
+  return {
+    trigger: ability.trigger,
+    name: ability.name,
+    description: ability.description,
+    targeting: ability.targeting,
+    ...optional("charges", ability.charges),
+    ...optional("cooldown", ability.cooldown),
+    ...optional("zeal", ability.zeal),
+  };
+}
+
+function commonCard(card: CardDefinition) {
+  return {
+    id: card.id,
+    name: card.name,
+    ...optional("title", card.title),
+    ...optional("quote", card.quote),
+    rarity: card.rarity,
+    ...optional("frame", card.frame),
+    tags: [...card.tags],
+    keywords: [...card.keywords],
+    assets: {
+      portrait: card.assets.portrait,
+      ...optional("sfxPlay", card.assets.sfxPlay),
+      ...optional("sfxActive", card.assets.sfxActive),
+      ...optional("sfxDestroy", card.assets.sfxDestroy),
+    },
+    ...optional("script", card.script),
+  };
+}
+
+function projectCard(card: CardDefinition): CardDefinition {
+  const common = commonCard(card);
+  switch (card.type) {
+    case "unit":
+      return {
+        ...common,
+        type: "unit",
+        basePower: card.basePower,
+        armor: card.armor,
+        provision: card.provision,
+        row: card.row,
+        ...(card.ability ? { ability: projectAbility(card.ability) } : {}),
+      } as CardDefinition;
+    case "special":
+      return {
+        ...common,
+        type: "special",
+        provision: card.provision,
+        ability: projectAbility(card.ability),
+      } as CardDefinition;
+    case "artifact":
+      return {
+        ...common,
+        type: "artifact",
+        provision: card.provision,
+        row: card.row,
+        ability: projectAbility(card.ability),
+      } as CardDefinition;
+    case "leader":
+      return {
+        ...common,
+        type: "leader",
+        provisionBonus: card.provisionBonus,
+        ability: projectAbility(card.ability),
+      } as CardDefinition;
+  }
+}
+
+function projectDeck(deck: DeckDefinition): DeckDefinition {
+  return {
+    id: deck.id,
+    name: deck.name,
+    ...optional("description", deck.description),
+    leaderCardId: deck.leaderCardId,
+    cardIds: [...deck.cardIds],
+    isPreset: deck.isPreset,
+    // userId and createdAt/updatedAt are deliberately excluded: deck snapshots
+    // are content, not user data, and timestamps would break cross-install hashes.
+  };
+}
+
 export function createContentSnapshot(registry: PackRegistry): ContentSnapshot {
   const packs: PackManifest[] = Array.from(registry.packs.values())
-    .map((pack) => cloneJson(pack.manifest))
+    .map((pack) => projectManifest(pack.manifest))
     .sort(compareById);
   const cards: CardDefinition[] = Array.from(registry.cards.values())
-    .map((card) => cloneJson(card))
+    .map((card) => projectCard(card))
     .sort(compareById);
   const decks: DeckDefinition[] = Array.from(registry.decks.values())
-    .map((deck) => cloneJson(deck))
+    .map((deck) => projectDeck(deck))
     .sort(compareById);
 
   const scripts: Record<string, string> = {};

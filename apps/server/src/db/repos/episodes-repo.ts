@@ -438,7 +438,9 @@ export class EpisodesRepo {
       const row = this.findById(input.episodeId);
       return row ? [row] : [];
     }
-    const limit = Math.max(1, Math.min(500, Math.floor(input.limit)));
+    // The routes request limit + 1 to detect whether another page exists. Allow
+    // that probe above the public maximum of 500 without exposing 501 rows.
+    const limit = Math.max(1, Math.min(501, Math.floor(input.limit)));
     const rows = input.after
       ? (this.db
           .prepare(

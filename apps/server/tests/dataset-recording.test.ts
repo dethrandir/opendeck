@@ -316,7 +316,12 @@ describe("dataset recording across PvP, bot and sandbox", () => {
     expect(seatRecords[0]).toMatchObject({ type: "dataset", view: "seat", seat: "p1" });
     expect(seatRecords.some((r) => r.type === "content")).toBe(false);
     expect(seatRecords.some((r) => r.type === "initial_state")).toBe(false);
-    expect(seatRecords.some((r) => r.type === "step")).toBe(false);
+    const seatSteps = seatRecords.filter((r) => r.type === "step");
+    expect(seatSteps.length).toBeGreaterThan(0);
+    expect(seatSteps.every((r) => r.seat === "p1")).toBe(true);
+    expect(seatSteps.every((r) => r.action && typeof r.action === "object")).toBe(
+      true,
+    );
     expect(seatRecords.some((r) => r.type === "initial_observation")).toBe(true);
     const seatObservations = seatRecords.filter((r) => r.type === "observation");
     expect(seatObservations.length).toBeGreaterThan(0);

@@ -50,6 +50,24 @@ describe("content snapshot", () => {
     expect(contentSnapshotHash(changed)).not.toBe(contentSnapshotHash(a));
   });
 
+  it("allowlists deck content and drops user ids/timestamps", async () => {
+    const root = tempRoot();
+    const copy = path.join(root, "packs");
+    cpSync(realPacksDir, copy, { recursive: true });
+    const deckFile = path.join(copy, "starter-chaos/decks/historical-alliance.json");
+    const deck = JSON.parse(readFileSync(deckFile, "utf8")) as Record<string, unknown>;
+    deck.userId = "raw-user-id-must-not-appear";
+    deck.createdAt = "2026-01-01T00:00:00.000Z";
+    deck.updatedAt = "2026-01-02T00:00:00.000Z";
+    writeFileSync(deckFile, JSON.stringify(deck, null, 2));
+
+    const registry = await loadPacksFromDir(copy, { strict: true });
+    const json = JSON.stringify(createContentSnapshot(registry));
+    expect(json).not.toContain("raw-user-id-must-not-appear");
+    expect(json).not.toContain("2026-01-01T00:00:00.000Z");
+    expect(json).not.toContain("2026-01-02T00:00:00.000Z");
+  });
+
   it("round-trips the maps the engine needs for replay", async () => {
     const registry = await loadPacksFromDir(realPacksDir, { strict: true });
     const snapshot = createContentSnapshot(registry);

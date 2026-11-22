@@ -6,7 +6,12 @@ import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
 import { openDatabase } from "../src/db/database.js";
 import { verifyDataset } from "../src/dataset/replay.js";
-import { extractSessionCookie, PACKS_DIR } from "./helpers.js";
+import {
+  createInviteAndRegisterUser,
+  extractSessionCookie,
+  loginAsAdmin,
+  PACKS_DIR,
+} from "./helpers.js";
 
 const ADMIN_PASSWORD = "restart-admin-password-123";
 const SESSION_SECRET = "restart-session-secret-0123456789abcdef";
@@ -138,3 +143,80 @@ async function loginAsAdminWith(
   expect(res.statusCode, res.body).toBe(200);
   return extractSessionCookie(res.headers["set-cookie"]);
 }
+
+describe("dataset bot restart reconciliation", () => {
+  it("reconciles an active PvP/bot room and replays the labelled partial episode", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "opendeck-dataset-bot-restart-"));
+    tempDirs.push(dir);
+    const dbPath = path.join(dir, "opendeck.sqlite");
+    const db1 = openDatabase(dbPath);
+    const app1 = await buildApp({ config: configFor(dbPath), db: db1, logger: false });
+    const admin = await loginAsAdminWith(app1, ADMIN_PASSWORD);
+    const player = await createInviteAndRegisterUser(app1, admin, {
+      username: "bot_restart_player",
+      displayName: "Bot Restart Player",
+      password: "bot-restart-password-123",
+    });
+    const decks = await app1.inject({
+      method: "GET",
+      url: "/api/v1/decks",
+      headers: { cookie: player.cookie },
+    });
+    const presets = (decks.json().decks as Array<{ id: string; isPreset: boolean }>)
+      .filter((deck) => deck.isPreset)
+      .map((deck) => deck.id);
+    const room = await app1.inject({
+      method: "POST",
+      url: "/api/v1/rooms",
+      headers: { cookie: player.cookie },
+      payload: { mode: "pvp", deckId: presets[0] },
+    });
+    const roomCode = room.json().room.code as string;
+    const bot = await app1.inject({
+      method: "POST",
+      url: `/api/v1/rooms/${roomCode}/bot`,
+      headers: { cookie: player.cookie },
+      payload: { deckId: presets[1], difficulty: "strategic" },
+    });
+    expect(bot.statusCode, bot.body).toBe(200);
+    const ws = await app1.injectWS("/ws", { headers: { cookie: player.cookie } });
+    ws.send(JSON.stringify({ type: "room:join", roomCode, role: "player" }));
+    ws.send(JSON.stringify({ type: "room:ready", roomCode, ready: true }));
+    let matchId: string | null = null;
+    const deadline = Date.now() + 5000;
+    while (!matchId && Date.now() < deadline) {
+      const rooms = await app1.inject({
+        method: "GET",
+        url: "/api/v1/rooms",
+        headers: { cookie: player.cookie },
+      });
+      matchId =
+        (rooms.json().rooms as Array<{ code: string; matchId?: string | null }>).find(
+          (candidate) => candidate.code === roomCode,
+        )?.matchId ?? null;
+      if (!matchId) await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(matchId).toBeTruthy();
+    ws.close();
+    const episode = db1
+      .prepare("SELECT id, status FROM episodes WHERE match_id = ?")
+      .get(matchId) as { id: string; status: string };
+    expect(episode.status).toBe("active");
+    db1.close();
+
+    const app2 = await buildApp({ config: configFor(dbPath), logger: false });
+    apps.push(app2);
+    const admin2 = await loginAsAdminWith(app2, ADMIN_PASSWORD);
+    const exportRes = await app2.inject({
+      method: "GET",
+      url: "/api/v1/admin/dataset/export?view=truth",
+      headers: { cookie: admin2 },
+    });
+    expect(exportRes.statusCode, exportRes.body).toBe(200);
+    const summary = await verifyDataset(exportRes.body);
+    expect(summary.episodes).toBe(1);
+    expect(summary.interrupted).toBe(1);
+    expect(exportRes.body).toContain("server_restart");
+    expect(exportRes.body).toContain('"kind":"bot"');
+  }, 30_000);
+});

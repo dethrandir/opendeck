@@ -1076,16 +1076,18 @@ export class MatchOrchestrator {
       this.finishedSnapshots.delete(oldestKey);
     }
 
+    // Commit the dataset outcome before any stats work. A stats failure must
+    // not leave a finished game labelled active/interrupted later.
+    if (record.episode && this.recorder) {
+      this.recorder.finishEpisode(record.episode, record.session);
+    }
+
     this.matchesRepo.finalizeMatchAndStats({
       summary,
       roomCode: record.roomCode,
       seed: record.seed,
       playerUserIds: record.playerUserIds,
     });
-
-    if (record.episode && this.recorder) {
-      this.recorder.finishEpisode(record.episode, record.session);
-    }
 
     const roomEntry = this.rooms.get(record.roomCode);
     if (roomEntry) {
