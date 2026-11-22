@@ -41,6 +41,7 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 - [ ] OpenAPI 3.1 docs + Bot REST/WS integration tests
 
 ## Faz 3 — Web Frontend, Gwent Board, Three.js VFX, Audio & User Panel
+- [ ] Development-only kitchen sink: inspect real UI components and replay rarity, targeting, motion and audio effects without setting up a match
 - [x] Auth screen (Login / Invite Registration / Pending Approval notice)
 - [ ] Navigation shell (Lobby, Deck Builder, Profile & Stats Panel, Sandbox, Admin Panel, API Keys)
 - [x] Modern Gwent Match Board (PC + Landscape mobile layout, 3D tilt/foil cards, drag-and-drop & tap targeting, Framer Motion card flight)
@@ -54,6 +55,7 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 - [ ] User Stats & Profile Panel (win rate, streaks, top cards, rivalries, match history)
 
 ## Faz 4 — Solo Sandbox, Bot/LLM SDK & Docker Deployment
+- [ ] Built-in strategic PvE opponent: score legal moves with bounded lookahead, balancing round wins against card advantage using player-visible information
 - [ ] Solo Sandbox UI (control both sides or play vs Bot, card spawner, live Lua log console, `/packs` hot-reload)
 - [ ] `packages/sdk`: TypeScript Bot SDK + Python Heuristic Bot & Python LLM Agent example
 - [ ] `Dockerfile`, `docker-compose.yml`, and Subdomain Reverse Proxy / Cloudflare Tunnel guide
