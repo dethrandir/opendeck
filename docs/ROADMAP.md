@@ -30,7 +30,8 @@ We follow **Test-Driven Development (TDD)** for the game engine, Lua scripting s
 - [x] Native `node:sqlite` WAL schema & migrations (auth, invites, decks, matches, stats, meta-game tables)
 - [x] Private-by-default security (`robots.txt`, `X-Robots-Tag`, protected pack asset serving)
 - [x] Invite-code & Admin-approval auth + Bot API key management
-- [ ] Reject insecure production defaults and enforce bot key scopes before deployment
+- [x] Refuse unsafe session secrets and administrator passwords at production startup
+- [ ] Enforce bot key scopes before deployment
 - [x] Deck CRUD API + Preset deck listing
 - [x] Room manager (create/join/spectate/ready/rematch) + WebSocket live match orchestration
 - [x] Clash Royale emote broadcast with spam-friendly burst rate limiter
