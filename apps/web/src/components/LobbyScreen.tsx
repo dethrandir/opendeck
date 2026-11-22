@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, DoorOpen, Plus, RefreshCw, Users } from "lucide-react";
 import { ApiError } from "../api.js";
 import { useAppStore } from "../store.js";
@@ -10,7 +10,7 @@ function readError(err: unknown): string {
     : "The table did not answer.";
 }
 
-export function LobbyScreen() {
+export function LobbyScreen({ nav }: { nav?: ReactNode }) {
   const decks = useAppStore((state) => state.decks);
   const cards = useAppStore((state) => state.cards);
   const selectedDeckId = useAppStore((state) => state.selectedDeckId);
@@ -55,7 +55,7 @@ export function LobbyScreen() {
 
   return (
     <div className="app-shell" data-testid="lobby">
-      <AppHeader />
+      <AppHeader nav={nav} />
       <main className="lobby">
         <section className="lobby-hero">
           <div>
@@ -164,7 +164,7 @@ export function LobbyScreen() {
             <div className="panel-heading">
               <div>
                 <p className="eyebrow">Your hand</p>
-                <h2 id="new-table-heading">Choose a preset deck</h2>
+                <h2 id="new-table-heading">Choose a deck</h2>
               </div>
               <span className="deck-count">{decks.length} decks</span>
             </div>

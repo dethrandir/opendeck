@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type {
   CardDefinition,
+  CreateDeckRequest,
   DeckDefinition,
   Emote,
   MatchActionInput,
@@ -9,6 +10,8 @@ import type {
   PackManifest,
   PublicUser,
   RoomState,
+  UpdateDeckRequest,
+  UserStatsResponse,
   WsServerFrame,
 } from "@opendeck/shared";
 import { api, ApiError } from "./api.js";
@@ -56,6 +59,9 @@ interface AppState {
   packs: PackManifest[];
   cards: CardDefinitionIndex;
   decks: DeckDefinition[];
+  stats: UserStatsResponse | null;
+  statsStatus: "idle" | "loading" | "ready" | "error";
+  statsError: string | null;
   emotes: EmoteWithPack[];
   selectedDeckId: string | null;
   rooms: RoomState[];
@@ -81,6 +87,10 @@ interface AppState {
   loadCatalog(): Promise<void>;
   refreshRooms(): Promise<void>;
   selectDeck(deckId: string): void;
+  createDeck(input: CreateDeckRequest): Promise<DeckDefinition>;
+  updateDeck(deckId: string, input: UpdateDeckRequest): Promise<DeckDefinition>;
+  deleteDeck(deckId: string): Promise<void>;
+  loadStats(): Promise<void>;
   createRoom(): Promise<void>;
   joinRoom(code: string): Promise<void>;
   enterRoom(room: RoomState): void;
@@ -440,6 +450,9 @@ export const useAppStore = create<AppState>()((set, get) => {
       events: [],
       selection: null,
       actionPending: false,
+      stats: null,
+      statsStatus: "idle",
+      statsError: null,
     });
     connectSocket();
     if (joinedRoomCode) beginRestoreTimeout(joinedRoomCode);
@@ -464,6 +477,9 @@ export const useAppStore = create<AppState>()((set, get) => {
     packs: [],
     cards: {},
     decks: [],
+    stats: null,
+    statsStatus: "idle",
+    statsError: null,
     emotes: [],
     selectedDeckId: null,
     rooms: [],
@@ -552,6 +568,9 @@ export const useAppStore = create<AppState>()((set, get) => {
         packs: [],
         cards: {},
         decks: [],
+        stats: null,
+        statsStatus: "idle",
+        statsError: null,
         emotes: [],
         selectedDeckId: null,
         wsStatus: "stopped",
@@ -565,14 +584,17 @@ export const useAppStore = create<AppState>()((set, get) => {
     clearPending: () => set({ pendingUser: null, pendingMessage: null }),
 
     loadCatalog: async () => {
-      const packsResponse = await api.packs();
+      const [packsResponse, decksResponse] = await Promise.all([
+        api.packs(),
+        api.decks(),
+      ]);
       const cards = Object.fromEntries(
         packsResponse.cards.map((card) => [card.id, card]),
       );
       const emotes = packsResponse.packs.flatMap((pack) =>
         pack.emotes.map((emote) => ({ ...emote, packId: pack.id })),
       );
-      const decks = packsResponse.presetDecks;
+      const decks = decksResponse.decks;
       const current = get().selectedDeckId;
       const selectedDeckId =
         current && decks.some((deck) => deck.id === current)
@@ -611,6 +633,42 @@ export const useAppStore = create<AppState>()((set, get) => {
           roomBusyTimer = null;
           if (get().roomBusy) set({ roomBusy: false });
         }, 5000);
+      }
+    },
+
+    createDeck: async (input) => {
+      const { deck } = await api.createDeck(input);
+      set({ decks: [...get().decks, deck], selectedDeckId: deck.id });
+      return deck;
+    },
+
+    updateDeck: async (deckId, input) => {
+      const { deck } = await api.updateDeck(deckId, input);
+      set({
+        decks: get().decks.map((entry) => (entry.id === deck.id ? deck : entry)),
+      });
+      return deck;
+    },
+
+    deleteDeck: async (deckId) => {
+      await api.deleteDeck(deckId);
+      const decks = get().decks.filter((deck) => deck.id !== deckId);
+      set({
+        decks,
+        selectedDeckId:
+          get().selectedDeckId === deckId
+            ? (decks[0]?.id ?? null)
+            : get().selectedDeckId,
+      });
+    },
+
+    loadStats: async () => {
+      set({ statsStatus: "loading", statsError: null });
+      try {
+        const stats = await api.stats();
+        set({ stats, statsStatus: "ready", statsError: null });
+      } catch (err) {
+        set({ statsStatus: "error", statsError: errorMessage(err) });
       }
     },
 

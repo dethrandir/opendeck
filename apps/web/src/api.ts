@@ -1,12 +1,17 @@
 import type {
   ApiErrorResponse,
   AuthResponse,
+  CreateDeckRequest,
   DeckDefinition,
+  DeckResponse,
+  DeleteDeckResponse,
   MatchActionInput,
   MatchActionResponse,
   MatchStateResponse,
   PacksListResponse,
   RoomState,
+  UpdateDeckRequest,
+  UserStatsResponse,
 } from "@opendeck/shared";
 
 export class ApiError extends Error {
@@ -107,6 +112,21 @@ export const api = {
     request<{ ok: true }>("/api/v1/auth/logout", { method: "POST" }),
   packs: () => request<PacksListResponse>("/api/v1/packs"),
   decks: () => request<{ decks: DeckDefinition[] }>("/api/v1/decks"),
+  createDeck: (input: CreateDeckRequest) =>
+    request<DeckResponse>("/api/v1/decks", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  updateDeck: (deckId: string, input: UpdateDeckRequest) =>
+    request<DeckResponse>(`/api/v1/decks/${encodeURIComponent(deckId)}`, {
+      method: "PUT",
+      body: JSON.stringify(input),
+    }),
+  deleteDeck: (deckId: string) =>
+    request<DeleteDeckResponse>(`/api/v1/decks/${encodeURIComponent(deckId)}`, {
+      method: "DELETE",
+    }),
+  stats: () => request<UserStatsResponse>("/api/v1/users/me/stats"),
   rooms: () => request<{ rooms: RoomState[] }>("/api/v1/rooms"),
   createRoom: (deckId: string) =>
     request<{ room: RoomState }>("/api/v1/rooms", {

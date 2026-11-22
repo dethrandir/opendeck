@@ -40,12 +40,19 @@ export function ConnectionPill() {
   );
 }
 
-export function AppHeader({ children }: { children?: ReactNode }) {
+export function AppHeader({
+  children,
+  nav,
+}: {
+  children?: ReactNode;
+  nav?: ReactNode;
+}) {
   const user = useAppStore((state) => state.user);
   const logout = useAppStore((state) => state.logout);
   return (
     <header className="app-header">
       <BrandMark compact />
+      {nav}
       <div className="app-header-actions">
         {children}
         <ConnectionPill />
@@ -166,6 +173,7 @@ export function DeckChoice({
         <span className="deck-choice-name">{deck.name}</span>
         <span className="deck-choice-meta">
           {leader?.name ?? "Leader"} · {deck.cardIds.length} cards
+          {deck.isPreset ? "" : " · Custom"}
         </span>
         {variant === "lobby" && deck.description ? (
           <span className="deck-choice-description">{deck.description}</span>

@@ -2,8 +2,11 @@ import { useEffect, useState } from "react";
 import { Crown } from "lucide-react";
 import { useAppStore } from "./store.js";
 import { AuthScreen } from "./components/AuthScreen.js";
+import { DecksScreen } from "./components/DecksScreen.js";
 import { LobbyScreen } from "./components/LobbyScreen.js";
+import { MainNav, type MainView } from "./components/MainNav.js";
 import { MatchBoard } from "./components/MatchBoard.js";
+import { ProfileScreen } from "./components/ProfileScreen.js";
 import { RoomScreen } from "./components/RoomScreen.js";
 import { AppHeader, BootScreen, ConnectionPill, NoticeToast } from "./components/Shell.js";
 
@@ -52,10 +55,13 @@ export function App() {
   const room = useAppStore((state) => state.room);
   const observation = useAppStore((state) => state.observation);
   const boot = useAppStore((state) => state.boot);
+  const [view, setView] = useState<MainView>("play");
 
   useEffect(() => {
     void boot();
   }, [boot]);
+
+  const nav = <MainNav view={view} onChange={setView} />;
 
   let content: React.ReactNode;
   if (authStatus === "booting") {
@@ -65,7 +71,14 @@ export function App() {
   } else if (restoringRoom && !room) {
     content = <BootScreen label="Rejoining your table…" connection />;
   } else if (!room) {
-    content = <LobbyScreen />;
+    content =
+      view === "decks" ? (
+        <DecksScreen nav={nav} onPlayDeck={() => setView("play")} />
+      ) : view === "profile" ? (
+        <ProfileScreen nav={nav} />
+      ) : (
+        <LobbyScreen nav={nav} />
+      );
   } else if (room.status === "waiting") {
     content = <RoomScreen />;
   } else if (!observation) {
