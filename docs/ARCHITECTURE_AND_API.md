@@ -81,6 +81,9 @@ Server -> Client:
 - `{ type: "match:emote", side, senderName, emoteId, timestamp }`
 - `{ type: "error", code, message }`
 
+### Client Presentation Layer (`apps/web/src/effects`)
+`match:events` is the only source for effect cues; the client does not infer hidden information from observed hand counts or inverse state. Events are already redacted per viewer by the server. `deriveEffectCues` ignores hidden draws, mulligans, aura updates and script logs, maps public `vfx_emitted`/`sfx_played` payloads to a transparent Three.js burst layer and the Web Audio bus, and leaves targeting entirely to the existing `legalActions` controls. Card flight reads only the viewer's own hand rectangle before an observation update. Presentation choices are device preferences in `localStorage` (`opendeck.presentation.v1`): sound mute and a full/low effects budget, with `prefers-reduced-motion` defaulting to low and always disabling CSS/Three motion. If WebGL or Web Audio cannot start, the table keeps its static frames and remains fully playable.
+
 ### LLM-Friendly `MatchObservation` + `legalActions`
 Every state update sent to a player or bot includes:
 1. Plain-text card names, tags, and ability descriptions on board and in hand.

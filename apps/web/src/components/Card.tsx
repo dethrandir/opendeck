@@ -1,9 +1,11 @@
+import type { CSSProperties } from "react";
 import type {
   ObservedBoardCard,
   ObservedHandCard,
   StatusMap,
   TargetSpec,
 } from "@opendeck/shared";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   Ban,
   Eye,
@@ -14,6 +16,11 @@ import {
   Target,
 } from "lucide-react";
 import { cardPortraitUrl, targetKey } from "../game.js";
+import {
+  rarityPresentation,
+  rarityStyleVars,
+} from "../effects/rarity.js";
+import { applyCardTilt, resetCardTilt } from "../effects/foil.js";
 
 function statusList(statuses: StatusMap): Array<{ label: string; icon: string }> {
   const out: Array<{ label: string; icon: string }> = [];
@@ -84,15 +91,20 @@ export function HandCard({
   selected,
   disabled,
   onSelect,
+  onPointerDown,
+  dragging = false,
   compact = false,
 }: {
   card: ObservedHandCard;
   selected: boolean;
   disabled: boolean;
   onSelect: () => void;
+  onPointerDown?: (event: React.PointerEvent<HTMLButtonElement>) => void;
+  dragging?: boolean;
   compact?: boolean;
 }) {
   const power = card.basePower ?? card.provision;
+  const rarity = rarityPresentation(card.rarity);
   return (
     <button
       type="button"
@@ -100,23 +112,39 @@ export function HandCard({
         "card",
         "hand-card",
         `rarity-${card.rarity}`,
+        `frame-${rarity.frame}`,
         selected ? "is-selected" : "",
         compact ? "is-compact" : "",
+        dragging ? "is-dragging" : "",
       ].join(" ")}
       data-testid="hand-card"
       data-instance-id={card.instanceId}
       data-card-id={card.cardId}
-      aria-label={`${card.name}. ${power} power. ${
-        card.row ?? card.type
-      }. ${card.ability.name}: ${card.ability.description}`}
-      title={`${card.name} — ${card.ability.name}: ${card.ability.description}`}
+      data-rarity={card.rarity}
+      data-rarity-frame={rarity.frame}
+      style={rarityStyleVars(card.rarity) as CSSProperties}
+      aria-label={`${rarity.label} ${card.type === "special" ? "special" : card.row ?? card.type} ${card.name}. ${power} power. ${card.ability.name}: ${card.ability.description}`}
+      title={`${card.name} — ${rarity.label} — ${card.ability.name}: ${card.ability.description}`}
       aria-pressed={selected}
+      aria-grabbed={dragging}
       disabled={disabled}
+      onPointerDown={(event) => {
+        onPointerDown?.(event);
+      }}
+      onPointerMove={(event) => {
+        if (disabled) return;
+        applyCardTilt(event.currentTarget, event.clientX, event.clientY, event.pointerType);
+      }}
+      onPointerLeave={(event) => {
+        resetCardTilt(event.currentTarget);
+      }}
       onClick={(event) => {
         event.stopPropagation();
         onSelect();
       }}
     >
+      <span className="rarity-frame" aria-hidden="true" />
+      <span className="foil-sheen" aria-hidden="true" />
       <Art cardId={card.cardId} name={card.name} assets={card.assets} />
       <span className="card-shade" aria-hidden="true" />
       <span className="card-power">{power}</span>
@@ -127,6 +155,9 @@ export function HandCard({
       </span>
       <span className="card-foot">
         <span className="card-type">{card.type === "special" ? "Special" : card.row ?? card.type}</span>
+        <span className="card-rarity" data-testid="card-rarity">
+          {rarity.label}
+        </span>
         <span className="card-trigger">{card.ability.trigger}</span>
       </span>
     </button>
@@ -149,11 +180,22 @@ export function BoardCardView({
   dimmed?: boolean;
 }) {
   const statuses = statusList(card.statuses);
+  const rarity = rarityPresentation(card.rarity);
+  const reducedMotion = useReducedMotion();
   return (
-    <div
+    <motion.div
+      layout={!reducedMotion}
+      initial={reducedMotion ? undefined : { opacity: 0, y: -7, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={
+        reducedMotion
+          ? { duration: 0 }
+          : { duration: 0.26, ease: [0.2, 0.8, 0.2, 1] }
+      }
       className={[
         "board-card",
         `rarity-${card.rarity}`,
+        `frame-${rarity.frame}`,
         card.effectivePower <= 0 ? "is-dead" : "",
         target ? "is-targetable" : "",
         dimmed ? "is-dimmed" : "",
@@ -161,8 +203,19 @@ export function BoardCardView({
       data-testid="board-card"
       data-instance-id={card.instanceId}
       data-card-id={card.cardId}
-      title={`${card.name}${card.ability ? ` — ${card.ability.name}: ${card.ability.description}` : ""}`}
+      data-rarity={card.rarity}
+      data-rarity-frame={rarity.frame}
+      style={rarityStyleVars(card.rarity) as CSSProperties}
+      title={`${card.name} — ${rarity.label}${card.ability ? ` — ${card.ability.name}: ${card.ability.description}` : ""}`}
+      onPointerMove={(event) => {
+        applyCardTilt(event.currentTarget, event.clientX, event.clientY, event.pointerType);
+      }}
+      onPointerLeave={(event) => {
+        resetCardTilt(event.currentTarget);
+      }}
     >
+      <span className="rarity-frame" aria-hidden="true" />
+      <span className="foil-sheen" aria-hidden="true" />
       <Art cardId={card.cardId} name={card.name} assets={card.assets} />
       <span className="board-power">{card.effectivePower}</span>
       {card.boost > 0 ? <span className="board-boost">+{card.boost}</span> : null}
@@ -174,6 +227,9 @@ export function BoardCardView({
         </span>
       ) : null}
       <span className="board-card-name">{card.name}</span>
+      <span className="board-rarity" data-testid="card-rarity">
+        {rarity.label}
+      </span>
       {statuses.length > 0 ? (
         <span className="status-row">
           {statuses.map((status) => (
@@ -190,6 +246,8 @@ export function BoardCardView({
           className="target-ring"
           data-testid="target"
           data-target-key={targetKey(target)}
+          data-target-side={target.side}
+          data-target-row={target.row}
           aria-label={`Target ${card.name}`}
           onClick={(event) => {
             event.stopPropagation();
@@ -214,7 +272,7 @@ export function BoardCardView({
           Order
         </button>
       ) : null}
-    </div>
+    </motion.div>
   );
 }
 

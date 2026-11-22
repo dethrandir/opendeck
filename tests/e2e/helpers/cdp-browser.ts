@@ -215,6 +215,8 @@ export interface CdpLaunchOptions {
   viewport?: { width: number; height: number; mobile?: boolean };
   headless?: boolean;
   timeoutMs?: number;
+  /** Extra flags appended after the harness defaults (e.g. --disable-webgl). */
+  chromeArgs?: string[];
 }
 
 export interface CdpPage {
@@ -223,6 +225,7 @@ export interface CdpPage {
     opts?: { waitUntilSelector?: string; timeoutMs?: number },
   ): Promise<void>;
   setViewport(width: number, height: number, mobile?: boolean): Promise<void>;
+  setEmulatedMedia(features: Array<{ name: string; value: string }>): Promise<void>;
   evaluate<T = unknown>(
     expressionOrFn: string | ((...args: any[]) => T),
     ...args: unknown[]
@@ -234,6 +237,7 @@ export interface CdpPage {
     opts?: { exact?: boolean; role?: string },
   ): Promise<void>;
   clickSelector(selector: string): Promise<void>;
+  dragSelector(fromSelector: string, toSelector: string): Promise<void>;
   fillByLabel(label: string, value: string): Promise<void>;
   fillSelector(selector: string, value: string): Promise<void>;
   selectByLabel(label: string, optionValueOrText: string): Promise<void>;
@@ -438,6 +442,10 @@ async function createPageWrapper(
       });
     },
 
+    async setEmulatedMedia(features) {
+      await conn.send("Emulation.setEmulatedMedia", { features });
+    },
+
     evaluate,
     waitForText,
     waitForSelector,
@@ -510,6 +518,93 @@ async function createPageWrapper(
       if (!clicked) {
         throw new Error(`clickSelector: element not found for ${selector}`);
       }
+    },
+
+    async dragSelector(fromSelector, toSelector) {
+      const resolvePoints = () =>
+        evalScript<{
+          ok: boolean;
+          reason?: string;
+          from?: { x: number; y: number };
+          to?: { x: number; y: number };
+        }>(
+          `(fromSel, toSel) => {
+            const center = (selector) => {
+              const el = document.querySelector(selector);
+              if (!el) return null;
+              el.scrollIntoView({ block: "center" });
+              const rect = el.getBoundingClientRect();
+              if (rect.width === 0 || rect.height === 0) return null;
+              return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+            };
+            const from = center(fromSel);
+            const to = center(toSel);
+            if (!from) return { ok: false, reason: "drag source missing: " + fromSel };
+            return { ok: true, from, to: to ?? undefined };
+          }`,
+          fromSelector,
+          toSelector,
+        );
+      const initial = await resolvePoints();
+      if (!initial.ok || !initial.from) {
+        throw new Error(initial.reason ?? "dragSelector failed");
+      }
+      const from = initial.from;
+      let to = initial.to;
+      await conn.send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        x: from.x,
+        y: from.y,
+        button: "none",
+        buttons: 0,
+      });
+      await conn.send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        x: from.x,
+        y: from.y,
+        button: "left",
+        buttons: 1,
+        clickCount: 1,
+      });
+      // Cross the drag threshold first. Selecting a card can reveal row
+      // placement controls, move the rows slightly and even produce a target
+      // that only exists while a card is selected. Measure it after React has
+      // committed that state.
+      await conn.send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        x: from.x + (to ? Math.max(12, Math.min(24, (to.x - from.x) * 0.1)) : 0),
+        y: from.y + (to ? Math.max(12, Math.min(24, (to.y - from.y) * 0.1)) : -24),
+        button: "left",
+        buttons: 1,
+      });
+      await sleep(160);
+      const adjusted = await resolvePoints();
+      if (adjusted.ok && adjusted.to) {
+        to = adjusted.to;
+      }
+      if (!to) {
+        throw new Error(adjusted.reason ?? "dragSelector: drop target missing after selection");
+      }
+      const steps = 8;
+      for (let step = 1; step <= steps; step++) {
+        await sleep(24);
+        await conn.send("Input.dispatchMouseEvent", {
+          type: "mouseMoved",
+          x: from.x + ((to.x - from.x) * step) / steps,
+          y: from.y + ((to.y - from.y) * step) / steps,
+          button: "left",
+          buttons: 1,
+        });
+      }
+      await sleep(60);
+      await conn.send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        x: to.x,
+        y: to.y,
+        button: "left",
+        buttons: 0,
+        clickCount: 1,
+      });
     },
 
     async fillSelector(selector, value) {
@@ -745,6 +840,7 @@ export async function launchBrowser(
     "--no-default-browser-check",
     "--remote-debugging-port=0",
     `--user-data-dir=${userDataDir}`,
+    ...(options.chromeArgs ?? []),
     "about:blank",
   ];
 
@@ -900,11 +996,13 @@ export async function launchBrowser(
     return {
       goto: primaryPage.goto,
       setViewport: primaryPage.setViewport,
+      setEmulatedMedia: primaryPage.setEmulatedMedia,
       evaluate: primaryPage.evaluate,
       waitForText: primaryPage.waitForText,
       waitForSelector: primaryPage.waitForSelector,
       clickByText: primaryPage.clickByText,
       clickSelector: primaryPage.clickSelector,
+      dragSelector: primaryPage.dragSelector,
       fillByLabel: primaryPage.fillByLabel,
       fillSelector: primaryPage.fillSelector,
       selectByLabel: primaryPage.selectByLabel,

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type {
   BoardRow,
   LegalAction,
@@ -40,6 +41,20 @@ import {
 import { useAppStore } from "../store.js";
 import { AppHeader } from "./Shell.js";
 import { BoardCardView, HandCard } from "./Card.js";
+import { MatchSettings } from "./MatchSettings.js";
+import { TableEffects } from "../effects/TableEffects.js";
+import { useCardDrag } from "../effects/useCardDrag.js";
+import { useCardFlights } from "../effects/useCardFlights.js";
+import {
+  useAudioUnlock,
+  useEmoteSounds,
+  useMatchEffectCues,
+} from "../effects/useMatchEffects.js";
+import {
+  applyPresentationDocumentState,
+  usePresentationSettings,
+} from "../effects/presentation.js";
+import { audioEngine } from "../effects/audio.js";
 
 type SideKey = "p1" | "p2";
 type OwnSide = "p1" | "p2" | null;
@@ -215,6 +230,8 @@ function BoardRowView({
             className="row-target-button"
             data-testid="target"
             data-target-key={targetKey(targetForRow)}
+            data-target-side={targetForRow.side}
+            data-target-row={targetForRow.row}
             onClick={(event) => {
               event.stopPropagation();
               onTarget(targetForRow);
@@ -722,6 +739,7 @@ function EventLog({
   cards: ReturnType<typeof useAppStore.getState>["cards"];
   viewerSide: ViewerSide;
 }) {
+  const reducedMotion = useReducedMotion();
   const items = useMemo(
     () =>
       events
@@ -746,12 +764,27 @@ function EventLog({
         <p className="empty-log">The first move is still on the table.</p>
       ) : (
         <ol className="log-list">
-          {items.map(({ event, text }) => (
-            <li key={event.seq} className={`log-${eventTone(event)}`}>
-              <span className="log-seq">{String(event.seq + 1).padStart(2, "0")}</span>
-              <span>{text}</span>
-            </li>
-          ))}
+          <AnimatePresence initial={false}>
+            {items.map(({ event, text }) => (
+              <motion.li
+                key={event.seq}
+                layout={!reducedMotion}
+                initial={reducedMotion ? undefined : { opacity: 0, x: -12 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={reducedMotion ? undefined : { opacity: 0, x: 8 }}
+                transition={
+                  reducedMotion
+                    ? { duration: 0 }
+                    : { duration: 0.24, ease: [0.2, 0.8, 0.2, 1] }
+                }
+                className={`log-${eventTone(event)}`}
+                data-seq={event.seq}
+              >
+                <span className="log-seq">{String(event.seq + 1).padStart(2, "0")}</span>
+                <span>{text}</span>
+              </motion.li>
+            ))}
+          </AnimatePresence>
         </ol>
       )}
     </aside>
@@ -772,28 +805,62 @@ function EmoteRail({
   const emotesById = Object.fromEntries(emotes.map((emote) => [emote.id, emote]));
   const [open, setOpen] = useState(false);
   const viewerSide = observation.viewerSide;
+  const reducedMotion = useReducedMotion();
+  const opponentBubble = [...emoteBubbles]
+    .reverse()
+    .find((bubble) => bubble.side !== viewerSide);
 
   return (
     <>
+      {opponentBubble ? (
+        <motion.span
+          key={`flash-${opponentBubble.id}`}
+          className="emote-flash"
+          aria-hidden="true"
+          initial={reducedMotion ? { opacity: 0 } : { opacity: 0.55 }}
+          animate={{ opacity: 0 }}
+          transition={reducedMotion ? { duration: 0 } : { duration: 0.9 }}
+        />
+      ) : null}
       <div className="emote-bubbles" aria-live="polite">
-        {emoteBubbles.map((bubble) => {
-          const emote = emotesById[bubble.emoteId];
-          if (!emote) return null;
-          const fromOpponent = bubble.side !== viewerSide;
-          return (
-            <span
-              className={`emote-bubble ${fromOpponent ? "from-opponent" : "from-you"}`}
-              key={bubble.id}
-            >
-              <img
-                src={assetUrl(emote.packId, emote.image)}
-                alt={emote.name}
-                draggable={false}
-              />
-              <small>{bubble.senderName}</small>
-            </span>
-          );
-        })}
+        <AnimatePresence initial={false}>
+          {emoteBubbles.map((bubble) => {
+            const emote = emotesById[bubble.emoteId];
+            if (!emote) return null;
+            const fromOpponent = bubble.side !== viewerSide;
+            return (
+              <motion.span
+                layout={!reducedMotion}
+                initial={
+                  reducedMotion
+                    ? { opacity: 1 }
+                    : { opacity: 0, scale: 0.55, rotate: fromOpponent ? -5 : 4, y: 14 }
+                }
+                animate={{ opacity: 1, scale: 1, rotate: 0, y: 0 }}
+                exit={
+                  reducedMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, scale: 0.85, y: -8 }
+                }
+                transition={
+                  reducedMotion
+                    ? { duration: 0 }
+                    : { type: "spring", stiffness: 380, damping: 24 }
+                }
+                className={`emote-bubble ${fromOpponent ? "from-opponent" : "from-you"}`}
+                data-testid="emote-bubble"
+                key={bubble.id}
+              >
+                <img
+                  src={assetUrl(emote.packId, emote.image)}
+                  alt={emote.name}
+                  draggable={false}
+                />
+                <small>{bubble.senderName}</small>
+              </motion.span>
+            );
+          })}
+        </AnimatePresence>
       </div>
       <div className="emote-rail">
         {open ? (
@@ -934,6 +1001,33 @@ export function MatchBoard({ observation }: { observation: MatchObservation }) {
     observation.activeSide === ownSide &&
     !observation[ownSide!].passed;
 
+  const presentation = usePresentationSettings();
+  const reducedMotion = useReducedMotion();
+  const cues = useMatchEffectCues(observation, events, cards);
+  const emotes = useAppStore((state) => state.emotes);
+  useEmoteSounds(emoteBubbles, emotes);
+  useAudioUnlock();
+  const { flights, completeFlight } = useCardFlights(
+    observation,
+    presentation.effects === "full" && !reducedMotion,
+  );
+
+  const { drag, beginDrag, wasDraggedRecently } = useCardDrag({
+    enabled: Boolean(ownSide) && myTurn && !actionPending,
+    onDragStart: (instanceId) => beginCardSelection(instanceId),
+    onDropRow: (row) => chooseRow(row),
+    onDropTarget: (target) => chooseTarget(target),
+    onDragCancel: () => selectSelection(null),
+  });
+
+  useEffect(() => {
+    applyPresentationDocumentState(presentation);
+  }, [presentation]);
+
+  useEffect(() => {
+    audioEngine.syncMuted();
+  }, [presentation.muted]);
+
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") selectSelection(null);
@@ -979,7 +1073,25 @@ export function MatchBoard({ observation }: { observation: MatchObservation }) {
     void sendAction(input);
   }
 
+  function beginCardSelection(cardInstanceId: string): void {
+    const action = observation.legalActions.find(
+      (candidate): candidate is Extract<LegalAction, { type: "play_card" }> =>
+        candidate.type === "play_card" &&
+        candidate.cardInstanceId === cardInstanceId,
+    );
+    if (!action) return;
+    if (
+      selection?.kind === "play" &&
+      selection.action.cardInstanceId === cardInstanceId
+    ) {
+      return;
+    }
+    const row = action.validRows.length === 1 ? action.validRows[0] : undefined;
+    selectSelection({ kind: "play", action, row });
+  }
+
   function selectHandCard(cardInstanceId: string): void {
+    if (wasDraggedRecently()) return;
     const action = observation.legalActions.find(
       (candidate): candidate is Extract<LegalAction, { type: "play_card" }> =>
         candidate.type === "play_card" &&
@@ -1093,6 +1205,7 @@ export function MatchBoard({ observation }: { observation: MatchObservation }) {
         <span className="match-room-chip">
           Room <strong data-testid="room-code">{room?.code ?? "—"}</strong>
         </span>
+        <MatchSettings />
       </AppHeader>
 
       <main className="match-layout">
@@ -1127,7 +1240,12 @@ export function MatchBoard({ observation }: { observation: MatchObservation }) {
             actionPending={actionPending}
           />
 
-          <div className="board-wrap">
+          <div
+            className={`board-wrap ${drag ? "is-dragging-card" : ""} ${
+              drag?.drop ? "is-drop-armed" : ""
+            }`}
+          >
+            <TableEffects cues={cues} effects={presentation.effects} />
             <BoardSide
               observation={observation}
               side={topSide}
@@ -1180,7 +1298,12 @@ export function MatchBoard({ observation }: { observation: MatchObservation }) {
                     {hand.length} cards · {ownState?.deckCount ?? 0} in deck
                   </small>
                 </span>
-                {targetRowCount > 0 && selection ? (
+                {drag ? (
+                  <span className="selection-note drag-note" data-testid="drag-hint">
+                    <Target size={13} />
+                    Release on a highlighted row or target
+                  </span>
+                ) : targetRowCount > 0 && selection ? (
                   <span className="selection-note">
                     <Target size={13} />
                     {targetRowCount} row{targetRowCount === 1 ? "" : "s"} highlighted
@@ -1206,6 +1329,17 @@ export function MatchBoard({ observation }: { observation: MatchObservation }) {
                           selection.action.cardInstanceId === card.instanceId
                         }
                         disabled={!myTurn || actionPending || !playable}
+                        dragging={drag?.card.instanceId === card.instanceId}
+                        onPointerDown={(event) => {
+                          if (!playable || !myTurn || actionPending) return;
+                          beginDrag(event, {
+                            instanceId: card.instanceId,
+                            name: card.name,
+                            rarity: card.rarity,
+                            power: String(card.basePower ?? card.provision),
+                            artUrl: cardPortraitUrl(card.cardId, card.assets),
+                          });
+                        }}
                         onSelect={() => selectHandCard(card.instanceId)}
                       />
                     );
@@ -1250,6 +1384,63 @@ export function MatchBoard({ observation }: { observation: MatchObservation }) {
           viewerSide={viewerSide}
         />
       </main>
+
+      <AnimatePresence>
+        {flights.map((flight) => (
+          <motion.div
+            key={flight.id}
+            className={`card-flight rarity-${flight.rarity}`}
+            data-testid="card-flight"
+            aria-hidden="true"
+            style={{
+              position: "fixed",
+              left: flight.from.left,
+              top: flight.from.top,
+              width: flight.from.width,
+              height: flight.from.height,
+              transformOrigin: "top left",
+            }}
+            initial={{ x: 0, y: 0, scale: 1, opacity: 0.96, rotate: 0 }}
+            animate={{
+              x:
+                flight.to.left -
+                flight.from.left +
+                (flight.to.width - flight.from.width) / 2,
+              y:
+                flight.to.top -
+                flight.from.top +
+                (flight.to.height - flight.from.height) / 2,
+              scale: flight.from.width > 0 ? flight.to.width / flight.from.width : 1,
+              opacity: 0.12,
+              rotate: 2.5,
+            }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reducedMotion ? 0 : 0.46, ease: [0.2, 0.8, 0.2, 1] }}
+            onAnimationComplete={() => completeFlight(flight.id)}
+          >
+            {flight.artUrl ? <img src={flight.artUrl} alt="" draggable={false} /> : null}
+            <span className="card-flight-power">{flight.power}</span>
+            <span className="card-flight-name">{flight.name}</span>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+
+      {drag ? (
+        <div
+          className={`drag-ghost rarity-${drag.card.rarity} ${
+            drag.drop ? "is-over-drop" : ""
+          }`}
+          data-testid="drag-ghost"
+          aria-hidden="true"
+          style={{ left: drag.x, top: drag.y }}
+        >
+          {drag.card.artUrl ? (
+            <img src={drag.card.artUrl} alt="" draggable={false} />
+          ) : null}
+          <span className="drag-ghost-power">{drag.card.power}</span>
+          <span className="drag-ghost-name">{drag.card.name}</span>
+        </div>
+      ) : null}
 
       <footer className="match-foot">
         <span>

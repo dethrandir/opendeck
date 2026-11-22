@@ -8,7 +8,8 @@ Private, moddable **Modern Gwent-inspired** 1v1 strategy card game with **JSON +
 - **Bot & LLM Friendly API:** Server-authoritative REST + standard WebSocket with fog-of-war `MatchObservation` and enumerated `legalActions`.
 - **Private Self-Hosted Access:** Invite-code / admin-approval auth, protected pack assets, `noindex` headers.
 - **Stats & Meta-Game Ready:** Full user stats panel from Day 1, plus schema hooks ready for future crate opening, currencies, and cosmetics.
-- **Playable browser table:** React/Vite sign-in, lobby, preset deck selection, real two-player board, mulligan, targeting, pass, round results and reconnect.
+- **Playable browser table:** React/Vite sign-in, lobby, preset and custom decks, deck builder, profile stats, real two-player board, mulligan, drag/tap targeting, rarity frames, Three.js table effects, audio with mute, emotes and animated log.
+- **Presentation settings:** persisted **Sound** and **Particles & motion** switches on the table; low effects keeps all four static rarity frames, and reduced motion is followed automatically.
 
 ## Documentation
 - [Game Design Document](docs/GAME_DESIGN.md)
@@ -77,12 +78,21 @@ pnpm build            # every package, including the Vite production bundle
 pnpm test:e2e:web     # browser PvP + real documented dev/production startup
 ```
 
-The browser acceptance test (`tests/e2e/tier4/web-playable.tier4.test.ts`) creates two independent authenticated players with **both preset decks**, exercises pending registration, invite registration, login, lobby, ready → leave → opponent ready, rejoin, mulligan, legal card/row/target play, a state-compared mid-match reload, a full best-of-three match, finished-state reload and rematch. `tests/e2e/tier4/documented-startup.tier4.test.ts` runs the documented `pnpm dev` and production commands and checks the root paths, proxy, both presets, protected assets, SPA serving and production secret fail-fast.
+The browser acceptance test (`tests/e2e/tier4/web-playable.tier4.test.ts`) creates two independent authenticated players with **both preset decks**, exercises pending registration, invite registration, login, lobby, ready → leave → opponent ready, rejoin, mulligan, legal card/row/target play, a state-compared mid-match reload, a full best-of-three match, finished-state reload and rematch. `tests/e2e/tier4/web-effects.tier4.test.ts` verifies persisted sound/low-effects settings, all four static rarity frames with particles off, real pointer drag-and-drop and tap targeting, card flight, effect cues, emotes, narrow landscape layout, reduced motion, graceful WebGL absence and graceful audio absence. `tests/e2e/tier4/documented-startup.tier4.test.ts` runs the documented `pnpm dev` and production commands and checks the root paths, proxy, both presets, protected assets, SPA serving and production secret fail-fast.
+
+## Table presentation
+
+The match table honors device preferences in `localStorage` (`opendeck.presentation.v1`):
+
+- **Sound** — card voices (pack clips when present), synthesized table SFX and emote sounds. Off is persisted and also silences opponent emotes.
+- **Particles & motion** — full adds Three.js motes/bursts, foil glints and card flight; low removes every particle and animation while keeping frame silhouettes, rarity labels, power/targets and legal controls. `prefers-reduced-motion` starts at low and always disables animation.
+- Effects are painted on a transparent, `pointer-events: none` layer; they never become drag, tap or target targets. If WebGL or Web Audio is unavailable, the table keeps the static presentation and stays playable.
 
 ## Current limitations
 
-- The browser slice uses the two preset decks from `packs/starter-chaos`; custom deck building, profile/stats panels, spectate entry, sandbox, Three.js VFX and audio are later milestones.
+- The browser slice uses the starter pack's two preset decks plus player-created decks; the sandbox, spectator HUD and bot tooling remain later milestones.
 - Admin invite creation and account approval are API-only.
 - Explicitly leaving a waiting or finished room now frees the server seat and clears readiness. There is still no concede flow for an **active** match: the result overlay can return to the lobby after the match, but an active match cannot be left server-side.
-- Emote images are wired through the match drawer and chat bubbles, but there is no audio yet.
-- Automated browser coverage targets Chromium; responsive layouts are verified at desktop, portrait and landscape mobile sizes.
+- The starter pack ships no card voice or emote audio clips. The client therefore synthesizes every table SFX locally; Howler plays pack-provided clips as soon as a pack supplies `sfxPlay`/`sfxActive`/`sfxDestroy` or an emote `sfx`.
+- The production bundle includes Three.js, Framer Motion and Howler in one ~1.1 MB chunk (about 300 kB gzipped). Code-splitting the effects layer is a later optimization.
+- Automated browser coverage targets Chromium; responsive layouts are verified at desktop, portrait and landscape mobile sizes, including reduced motion and WebGL/audio-disabled runs.

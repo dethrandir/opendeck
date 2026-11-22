@@ -64,9 +64,9 @@ Plus arbitrary per-card `meta` key-value state accessible to Lua scripts.
   - Max copies per card: `1` for `legendary`/`epic` (Gold), `2` for `rare`/`common` (Bronze).
 
 ## 6. Social & Troll Experience
-- **Rarity at the table:** Common cards use a simple matte frame; rare cards have etched corners and a short glint; epic cards have a layered frame and drifting motes; legendary cards have an ornate foil frame and a brief particle flourish on entry. The frame silhouette and rarity label stay legible with motion or particles disabled. Cosmetic effects never conceal power, targets or the next legal action.
+- **Rarity at the table:** Common cards use a simple matte frame; rare cards have etched corners and a short glint; epic cards have a layered frame and drifting motes; legendary cards have an ornate foil frame and a brief particle flourish on entry. The frame silhouette and rarity label stay legible with motion or particles disabled. Cosmetic effects never conceal power, targets or the next legal action. The client respects `prefers-reduced-motion` with a low-effects default, and the persisted **Particles & motion** switch removes all particles while keeping the four frame silhouettes, labels and marks. The Three.js layer is transparent and never receives pointer events, so drag, tap, row and target controls remain the only hit targets.
 - **Clash Royale-Style Emotes:** Dedicated quick emote drawer with animated images/GIFs + overlapping sound effects. Supports burst spam (e.g. 5 emotes / 3s) with a one-click **Mute Emotes** toggle for opponents.
-- **Card Voice Lines & SFX:** Cards can play custom `.mp3`/`.ogg` clips on `play`, `active`, or `destroy`.
+- **Card Voice Lines & SFX:** Cards can play custom `.mp3`/`.ogg` clips on `play`, `active`, or `destroy`. The starter pack ships no voice clips; the client synthesizes its table SFX locally (card play, damage, boost, rounds, leaders, emotes and script VFX) with overlapping Web Audio voices and uses Howler only when a pack supplies a clip. A persisted **Sound** switch mutes voices, emotes and table effects; emote bursts remain spammable.
 - **Spectator Mode:** Friends in a room can spectate live matches and send unobtrusive spectator reactions.
 - **Solo Sandbox Mode:** Control both players or face a built-in bot, spawn any card, inspect live Lua logs/errors, and hot-reload `/packs`.
 

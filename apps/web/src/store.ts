@@ -15,6 +15,12 @@ import type {
   WsServerFrame,
 } from "@opendeck/shared";
 import { api, ApiError } from "./api.js";
+import { audioEngine } from "./effects/audio.js";
+import {
+  applyPresentationDocumentState,
+  getPresentationSettings,
+  togglePresentationMuted,
+} from "./effects/presentation.js";
 import {
   findSelection,
   pendingActionHasOwnEvent,
@@ -529,7 +535,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     selection: null,
     actionPending: false,
     roomBusy: false,
-    muted: false,
+    muted: getPresentationSettings().muted,
     emoteBubbles: [],
 
     boot: async () => {
@@ -954,7 +960,11 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (!sent) notify("error", "Emotes are offline while reconnecting.");
     },
 
-    toggleMute: () => set({ muted: !get().muted }),
+    toggleMute: () => {
+      const next = togglePresentationMuted();
+      set({ muted: next.muted });
+      audioEngine.syncMuted();
+    },
 
     dismissEmote: (id) => {
       set({

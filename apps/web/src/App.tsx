@@ -10,6 +10,10 @@ import { MatchBoard } from "./components/MatchBoard.js";
 import { ProfileScreen } from "./components/ProfileScreen.js";
 import { RoomScreen } from "./components/RoomScreen.js";
 import { AppHeader, BootScreen, ConnectionPill, NoticeToast } from "./components/Shell.js";
+import {
+  applyPresentationDocumentState,
+  usePresentationSettings,
+} from "./effects/presentation.js";
 
 function MatchLoading() {
   const room = useAppStore((state) => state.room);
@@ -59,10 +63,15 @@ export function App() {
   const [view, setView] = useState<MainView>("play");
   const [deckDirty, setDeckDirty] = useState(false);
   const [pendingView, setPendingView] = useState<MainView | null>(null);
+  const presentation = usePresentationSettings();
 
   useEffect(() => {
     void boot();
   }, [boot]);
+
+  useEffect(() => {
+    applyPresentationDocumentState(presentation);
+  }, [presentation]);
 
   useEffect(() => {
     window.scrollTo(0, 0);

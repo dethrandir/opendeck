@@ -5558,3 +5558,636 @@ a {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ---------- Match presentation: rarity, foil, effects, drag ---------- */
+
+/*
+ * Four frame silhouettes. Every distinction below survives with particles,
+ * transitions and transforms disabled: the inset border, corner treatment,
+ * rarity label and mark remain visible in the static variant.
+ */
+.rarity-frame {
+  position: absolute;
+  inset: 3px;
+  z-index: 4;
+  border: 1px solid transparent;
+  pointer-events: none;
+}
+
+.frame-matte .rarity-frame {
+  border-color: rgba(159, 194, 173, 0.3);
+}
+
+.frame-etched .rarity-frame {
+  border-color: rgba(139, 189, 227, 0.52);
+  background:
+    linear-gradient(135deg, var(--rarity-primary) 0 1px, transparent 1px) top left / 13px 13px no-repeat,
+    linear-gradient(225deg, var(--rarity-primary) 0 1px, transparent 1px) top right / 13px 13px no-repeat,
+    linear-gradient(45deg, var(--rarity-primary) 0 1px, transparent 1px) bottom left / 13px 13px no-repeat,
+    linear-gradient(315deg, var(--rarity-primary) 0 1px, transparent 1px) bottom right / 13px 13px no-repeat;
+}
+
+.frame-layered .rarity-frame {
+  inset: 2px;
+  border-color: rgba(201, 166, 236, 0.62);
+  box-shadow:
+    inset 0 0 0 2px rgba(6, 13, 10, 0.55),
+    inset 0 0 0 3px color-mix(in srgb, var(--rarity-primary) 60%, transparent);
+}
+
+.frame-ornate .rarity-frame {
+  inset: 2px;
+  border-color: rgba(240, 217, 153, 0.78);
+  box-shadow:
+    inset 0 0 0 1px rgba(6, 13, 10, 0.6),
+    inset 0 0 0 3px rgba(240, 217, 153, 0.28),
+    0 0 12px rgba(240, 217, 153, 0.14);
+  background:
+    radial-gradient(circle at 0 0, var(--rarity-primary) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 100% 0, var(--rarity-primary) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 0 100%, var(--rarity-primary) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 100% 100%, var(--rarity-primary) 0 2px, transparent 2.5px);
+  background-repeat: no-repeat;
+}
+
+.rarity-epic .rarity-frame::after,
+.rarity-legendary .rarity-frame::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  pointer-events: none;
+}
+
+.rarity-epic .rarity-frame::after {
+  background-image: radial-gradient(circle, var(--rarity-primary) 0 1px, transparent 1.4px);
+  background-size: 15px 19px;
+  opacity: 0.2;
+  animation: epic-motes 7s linear infinite;
+}
+
+.rarity-legendary .rarity-frame::after {
+  background: linear-gradient(
+    115deg,
+    transparent 32%,
+    rgba(255, 242, 199, 0.28) 48%,
+    transparent 62%
+  );
+  background-size: 220% 100%;
+  animation: legendary-foil 5.4s ease-in-out infinite;
+}
+
+@keyframes epic-motes {
+  from { background-position: 0 0; }
+  to { background-position: 30px 38px; }
+}
+
+@keyframes legendary-foil {
+  0%, 100% { background-position: 120% 0; opacity: 0.32; }
+  50% { background-position: -20% 0; opacity: 0.62; }
+}
+
+.foil-sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle at var(--glint-x, 50%) var(--glint-y, 50%),
+    rgba(255, 244, 208, 0.34),
+    transparent 58%
+  );
+  mix-blend-mode: screen;
+  transition: opacity 160ms ease;
+}
+
+.rarity-rare .foil-sheen { opacity: 0.08; }
+.rarity-epic .foil-sheen { opacity: 0.16; }
+.rarity-legendary .foil-sheen { opacity: 0.3; }
+
+.card.is-tilting {
+  transform:
+    perspective(760px)
+    rotateX(var(--tilt-x, 0deg))
+    rotateY(var(--tilt-y, 0deg))
+    translateY(-4px);
+  transition: transform 60ms linear, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.card.is-selected.is-tilting {
+  transform:
+    perspective(760px)
+    rotateX(var(--tilt-x, 0deg))
+    rotateY(var(--tilt-y, 0deg))
+    translateY(-8px);
+}
+
+.board-card .card-art,
+.board-card .card-art img,
+.board-card .foil-sheen {
+  transition: transform 90ms linear;
+}
+
+.board-card.is-tilting .card-art {
+  transform: scale(1.05) translate(
+    calc(var(--tilt-y, 0deg) * -0.12),
+    calc(var(--tilt-x, 0deg) * 0.12)
+  );
+}
+
+.board-card.is-tilting .foil-sheen,
+.card.is-tilting .foil-sheen {
+  opacity: 0.55;
+}
+
+.card-rarity,
+.board-rarity {
+  color: var(--rarity-primary, #9fc2ad);
+  font-family: var(--font-data);
+  font-size: 0.46rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.card-foot .card-rarity {
+  flex: 1;
+  text-align: center;
+}
+
+.card-foot .card-type,
+.card-foot .card-trigger {
+  flex: none;
+}
+
+.board-rarity {
+  position: absolute;
+  z-index: 3;
+  left: 4px;
+  right: 4px;
+  bottom: 2px;
+  overflow: hidden;
+  color: var(--rarity-primary, #9fc2ad);
+  font-size: 0.4rem;
+  letter-spacing: 0.05em;
+  text-align: center;
+  text-shadow: 0 1px 2px #000;
+}
+
+.board-card-name {
+  bottom: 11px;
+}
+
+/* Framer Motion card flight ghost and drag ghost */
+
+.card-flight {
+  z-index: 110;
+  overflow: hidden;
+  border: 1px solid var(--rarity-primary, rgba(198, 161, 90, 0.6));
+  border-radius: var(--radius-card);
+  background: #101e19;
+  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.card-flight img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.card-flight-power,
+.drag-ghost-power {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid rgba(231, 205, 139, 0.68);
+  border-radius: 50%;
+  background: rgba(8, 16, 13, 0.9);
+  color: var(--brass-bright);
+  font-family: var(--font-data);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.card-flight-name,
+.drag-ghost-name {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  padding: 0.16rem 0.24rem;
+  background: rgba(5, 11, 9, 0.86);
+  color: #f3eddd;
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drag-ghost {
+  position: fixed;
+  z-index: 120;
+  width: 84px;
+  height: 124px;
+  overflow: hidden;
+  border: 1px solid var(--rarity-primary, rgba(198, 161, 90, 0.7));
+  border-radius: var(--radius-card);
+  background: #101e19;
+  box-shadow: 0 20px 34px rgba(0, 0, 0, 0.52);
+  opacity: 0.9;
+  pointer-events: none;
+  transform: translate(-50%, -62%) rotate(-3deg) scale(0.94);
+}
+
+.drag-ghost.is-over-drop {
+  border-color: var(--mint);
+  box-shadow:
+    0 0 0 2px rgba(168, 211, 186, 0.5),
+    0 22px 38px rgba(0, 0, 0, 0.55);
+  transform: translate(-50%, -62%) rotate(-1deg) scale(1);
+}
+
+.drag-ghost img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hand-card {
+  /* Horizontal swipes can still scroll the hand; a vertical pull starts the
+   * pointer drag toward the rows. */
+  touch-action: pan-x;
+}
+
+.hand-card.is-dragging {
+  opacity: 0.34;
+  transform: translateY(-2px) scale(0.97);
+}
+
+.board-wrap.is-dragging-card .board-row.is-legal {
+  border-color: rgba(168, 211, 186, 0.62);
+  background:
+    linear-gradient(180deg, rgba(168, 211, 186, 0.14), rgba(168, 211, 186, 0.04)),
+    rgba(13, 25, 20, 0.4);
+  box-shadow: inset 0 0 0 1px rgba(168, 211, 186, 0.32);
+}
+
+.board-wrap.is-drop-armed .board-row.is-legal:hover,
+.board-wrap.is-drop-armed .board-row.is-legal {
+  border-color: var(--mint);
+}
+
+.drag-note {
+  color: var(--mint);
+}
+
+/* Three.js transparent table layer */
+
+.table-effects {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.table-fx-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.board-wrap > .board-side,
+.board-wrap > .board-middle {
+  position: relative;
+  z-index: 2;
+}
+
+.board-wrap > .emote-rail,
+.board-wrap > .emote-bubbles {
+  position: relative;
+  z-index: 6;
+}
+
+.emote-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 84% 12%, rgba(198, 161, 90, 0.5), transparent 48%),
+    radial-gradient(circle at 16% 88%, rgba(120, 165, 142, 0.24), transparent 42%);
+}
+
+/* Table settings popover */
+
+.table-settings {
+  position: relative;
+  display: inline-flex;
+}
+
+.table-settings-trigger.is-open,
+.table-settings-trigger[aria-expanded="true"] {
+  border-color: var(--brass-bright);
+  color: var(--brass-bright);
+}
+
+.table-settings-panel {
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  right: 0;
+  z-index: 90;
+  display: grid;
+  gap: 0.5rem;
+  width: min(302px, calc(100vw - 1.4rem));
+  max-height: min(70dvh, 420px);
+  overflow-y: auto;
+  padding: 0.7rem;
+  border: 1px solid rgba(198, 161, 90, 0.34);
+  background:
+    linear-gradient(180deg, rgba(24, 48, 39, 0.98), rgba(9, 19, 15, 0.98));
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  color: var(--text);
+}
+
+.table-settings-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.table-settings-head .eyebrow {
+  margin: 0 0 0.1rem;
+  font-size: 0.6rem;
+}
+
+.table-settings-head strong {
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  font-weight: 500;
+}
+
+.setting-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.52rem;
+  border: 1px solid rgba(198, 161, 90, 0.16);
+  background: rgba(8, 17, 13, 0.5);
+  color: var(--text-soft);
+  text-align: left;
+  cursor: pointer;
+}
+
+.setting-row:hover,
+.setting-row:focus-visible {
+  border-color: rgba(198, 161, 90, 0.44);
+}
+
+.setting-row.is-on {
+  border-color: rgba(168, 211, 186, 0.34);
+  color: var(--text);
+}
+
+.setting-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid rgba(198, 161, 90, 0.22);
+  background: rgba(15, 30, 24, 0.8);
+  color: var(--brass-bright);
+}
+
+.setting-copy {
+  display: grid;
+  gap: 0.06rem;
+  min-width: 0;
+}
+
+.setting-copy strong {
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.setting-copy small {
+  color: var(--text-dim);
+  font-size: 0.66rem;
+  line-height: 1.25;
+}
+
+.switch-track {
+  position: relative;
+  width: 36px;
+  height: 19px;
+  border: 1px solid rgba(198, 161, 90, 0.28);
+  border-radius: 999px;
+  background: rgba(6, 13, 10, 0.76);
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition: transform 160ms ease, background 160ms ease;
+}
+
+.setting-row.is-on .switch-track {
+  border-color: rgba(168, 211, 186, 0.52);
+  background: rgba(64, 112, 89, 0.7);
+}
+
+.setting-row.is-on .switch-knob {
+  background: var(--paper-ink, #f0e9d9);
+  transform: translateX(16px);
+}
+
+.table-settings-note {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 0.63rem;
+  line-height: 1.4;
+}
+
+/* Low effects and reduced motion: static, fully readable variants. */
+
+[data-effects="low"] .rarity-epic .rarity-frame::after,
+[data-effects="low"] .rarity-legendary .rarity-frame::after {
+  animation: none;
+}
+
+[data-effects="low"] .rarity-legendary .rarity-frame::after {
+  opacity: 0.42;
+  background-position: 42% 0;
+}
+
+[data-effects="low"] .foil-sheen {
+  opacity: 0.1;
+  background: linear-gradient(
+    125deg,
+    transparent 38%,
+    rgba(255, 244, 208, 0.16) 50%,
+    transparent 62%
+  );
+}
+
+[data-effects="low"] .table-effects {
+  display: none;
+}
+
+[data-motion="reduced"] .turn-gem,
+[data-motion="reduced"] .rarity-epic .rarity-frame::after,
+[data-motion="reduced"] .rarity-legendary .rarity-frame::after {
+  animation: none;
+}
+
+[data-motion="reduced"] .card,
+[data-motion="reduced"] .switch-knob,
+[data-motion="reduced"] .switch-track,
+[data-motion="reduced"] .foil-sheen {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rarity-epic .rarity-frame::after,
+  .rarity-legendary .rarity-frame::after,
+  .turn-gem {
+    animation: none;
+  }
+}
+
+@media (max-height: 560px) and (min-width: 640px) {
+  .table-settings-panel {
+    position: fixed;
+    top: 3.1rem;
+    right: 0.6rem;
+    max-height: calc(100dvh - 4rem);
+  }
+
+  .card-flight {
+    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.45);
+  }
+}
+
+@media (max-width: 620px) {
+  .table-settings-panel {
+    position: fixed;
+    top: 3.2rem;
+    right: 0.5rem;
+    left: 0.5rem;
+    width: auto;
+  }
+
+  .drag-ghost {
+    width: 70px;
+    height: 104px;
+  }
+}
+
+/* A compact, real frame preview for every rarity, kept inside the settings
+ * panel so players can read the four silhouettes even at low effects. */
+.rarity-key {
+  display: grid;
+  gap: 0.3rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgba(198, 161, 90, 0.16);
+}
+
+.rarity-key-title {
+  color: var(--text-dim);
+  font-family: var(--font-data);
+  font-size: 0.55rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.rarity-key-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.rarity-sample {
+  position: relative;
+  display: grid;
+  align-content: end;
+  justify-items: center;
+  gap: 0.08rem;
+  min-height: 44px;
+  padding: 0.2rem 0.12rem 0.24rem;
+  overflow: hidden;
+  border: 1px solid rgba(198, 161, 90, 0.28);
+  border-radius: 4px;
+  background:
+    linear-gradient(180deg, rgba(36, 61, 50, 0.9), rgba(8, 16, 13, 0.96));
+}
+
+.rarity-sample .rarity-frame {
+  inset: 2px;
+}
+
+.rarity-sample .foil-sheen {
+  opacity: 0.14;
+}
+
+.rarity-sample-mark {
+  z-index: 5;
+  color: var(--rarity-primary);
+  font-family: var(--font-data);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+}
+
+.rarity-sample-label {
+  z-index: 5;
+  color: var(--text-soft);
+  font-family: var(--font-data);
+  font-size: 0.44rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rarity-sample.rarity-legendary {
+  background:
+    linear-gradient(145deg, rgba(74, 61, 30, 0.92), rgba(18, 22, 14, 0.96));
+}
+
+/* Keep the table's explicit presentation controls above the mulligan/result
+ * overlays so low effects and mute never become unreachable mid-table. */
+.match-shell .app-header {
+  z-index: 130;
+}
+
+/* Keep three footer labels readable on the narrowest hand card. */
+.card-foot {
+  gap: 0.1rem;
+  font-size: 0.44rem;
+  letter-spacing: 0.03em;
+}
+
+.card-foot .card-type,
+.card-foot .card-rarity,
+.card-foot .card-trigger {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-foot .card-rarity {
+  font-size: 0.42rem;
+}
