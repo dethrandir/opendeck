@@ -1,4 +1,4 @@
-# Stage-two host-level TLS terminator for opendeck.stellarchon.com.
+# Stage-two host-level TLS terminator for opendeck.example.com.
 #
 # Install only AFTER the certificate exists (see opendeck-acme.conf.example):
 #   sudo cp deploy/nginx/opendeck.https.conf.example \
@@ -33,12 +33,12 @@ upstream opendeck_compose {
 server {
     listen 443 ssl;
     listen [::]:443 ssl;
-    server_name opendeck.stellarchon.com;
+    server_name opendeck.example.com;
     server_tokens off;
     access_log /var/log/nginx/access.log opendeck_tls_no_query;
 
-    ssl_certificate     /etc/letsencrypt/live/opendeck.stellarchon.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/opendeck.stellarchon.com/privkey.pem;
+    ssl_certificate     /etc/letsencrypt/live/opendeck.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/opendeck.example.com/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_prefer_server_ciphers off;
     ssl_session_cache shared:opendeck_ssl:10m;

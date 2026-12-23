@@ -13,7 +13,20 @@ Private, moddable **Modern Gwent-inspired** 1v1 strategy card game with **JSON +
 - **Solo sandbox:** a private, authenticated workbench for both seats or the built-in bot. Choose **heuristic** (recommended default), **strategic** (experimental public-information lookahead) or **random**; spawn any loaded non-leader card into a hand or row, drive every enumerated legal action, follow the live Lua `ctx:log` and isolated errors, reset a table and hot-reload `/packs` as an administrator.
 - **Presentation settings:** persisted **Sound** and **Particles & motion** switches on the table; low effects keeps all four static rarity frames, and reduced motion is followed automatically.
 
+## Make your own game
+You do not need to write code. A game is a content pack: JSON cards, Lua abilities and images.
+
+```bash
+pnpm install
+pnpm pack:new my-game --name "My Game" --author "You"   # playable skeleton in packs/my-game
+pnpm pack:validate                                        # schemas, assets, Lua, preset decks
+pnpm dev
+```
+
+See [docs/MODDING.md](docs/MODDING.md). To run only your cards, create the pack with `--dir my-packs` and set `PACKS_DIR=./my-packs`. AI agents: read [AGENTS.md](AGENTS.md).
+
 ## Documentation
+- [Making your own game (content packs)](docs/MODDING.md)
 - [Game Design Document](docs/GAME_DESIGN.md)
 - [Content Pack & Lua 5.4 Spec](docs/CONTENT_PACK_SPEC.md)
 - [Architecture, Security & Bot API](docs/ARCHITECTURE_AND_API.md)
@@ -73,7 +86,12 @@ cp deploy/local-smoke.env.example deploy/local-smoke.env
 docker compose --env-file deploy/local-smoke.env up -d --build
 curl --fail http://127.0.0.1:8080/health
 ```
-The published port is loopback-only (`127.0.0.1:8080`). For production, use `deploy/production.env.example` with `COOKIE_SECURE=true` and `APP_ORIGIN=https://opendeck.stellarchon.com`, then put host nginx with TLS or a Cloudflare Tunnel in front of it. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for certificate-free first issuance, WebSocket proxying, backups/restore, proxy trust and troubleshooting.
+The published port is loopback-only (`127.0.0.1:8080`). For production, use `deploy/production.env.example` with `COOKIE_SECURE=true` and `APP_ORIGIN=https://opendeck.example.com`, then put host nginx with TLS or a Cloudflare Tunnel in front of it. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for certificate-free first issuance, WebSocket proxying, backups/restore, proxy trust and troubleshooting.
+
+## Contributing, security, license
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Released under the [MIT license](LICENSE).
+
+OpenDeck is an independent project and is not affiliated with or endorsed by CD PROJEKT S.A. Gwent is their trademark. The starter pack uses names and caricatures of public figures and fictional characters as jokes. Replace it with your own content if you redistribute the game.
 
 ## Tests
 
@@ -82,6 +100,7 @@ pnpm test             # shared, engine, server and web unit tests
 pnpm typecheck        # every workspace package
 pnpm build            # every package, including the Vite production bundle
 pnpm test:e2e:web     # browser PvP, sandbox, gallery + documented dev/production startup
+pnpm pack:validate    # content packs: schemas, assets, Lua syntax, preset decks
 ```
 
 The browser acceptance test (`tests/e2e/tier4/web-playable.tier4.test.ts`) creates two independent authenticated players and a third independent spectator with **both preset decks**, exercises pending registration, invite registration, login, lobby, ready → spectator joins/leaves → opponent ready, rejoin, mulligan, legal card/row/target play, a state-compared mid-match reload, a full best-of-three match, finished-state reload and rematch. The spectator path covers the lobby live-table entry, a read-only waiting room, hidden hands, no player action controls, live board/log, reactions and mute, spectator-role refresh, exit without touching the active match, and a refused active-player leave that preserves recovery. `tests/e2e/tier4/web-effects.tier4.test.ts` verifies persisted sound/low-effects settings, all four static rarity frames with particles off, real pointer drag-and-drop and tap targeting, card flight, effect cues, emotes, narrow landscape layout, reduced motion, graceful WebGL absence and graceful audio absence. `tests/e2e/tier4/web-kitchen-sink.tier4.test.ts` runs the development gallery with the backend unreachable, replays every rarity/combat/flight/emote/sound control, checks the reduced-motion preview and independent mutes, compares four static frames at low effects, and asserts the gallery code and route are absent from the production bundle and preview server. `tests/e2e/tier4/web-sandbox.tier4.test.ts` drives the authenticated solo sandbox through both seats, spawned Lua cards, live logs and an isolated script error, admin-only pack reload, ownership/auth refusals, bot mode, mulligan and restart recovery. `tests/e2e/tier4/documented-startup.tier4.test.ts` runs the documented `pnpm dev` and production commands and checks the root paths, proxy, both presets, protected assets, SPA serving and production secret fail-fast.

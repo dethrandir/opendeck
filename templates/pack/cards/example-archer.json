@@ -1,0 +1,18 @@
+{
+  "id": "__PACK_ID__:example-archer",
+  "name": "Example Archer",
+  "title": "Strength-only unit",
+  "quote": "\"...\"",
+  "type": "unit",
+  "rarity": "common",
+  "tags": [
+    "soldier"
+  ],
+  "basePower": 5,
+  "armor": 0,
+  "provision": 5,
+  "row": "ranged",
+  "assets": {
+    "portrait": "assets/images/placeholder.svg"
+  }
+}

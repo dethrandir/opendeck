@@ -1,0 +1,25 @@
+{
+  "id": "__PACK_ID__:example-banner",
+  "name": "Example Banner",
+  "title": "Passive aura",
+  "quote": "\"Stand together.\"",
+  "type": "unit",
+  "rarity": "rare",
+  "tags": [
+    "soldier"
+  ],
+  "basePower": 2,
+  "armor": 0,
+  "provision": 6,
+  "row": "melee",
+  "ability": {
+    "trigger": "passive",
+    "name": "Rally",
+    "description": "Other 'soldier' allies in this row get +1 power.",
+    "targeting": "none"
+  },
+  "assets": {
+    "portrait": "assets/images/placeholder.svg"
+  },
+  "script": "scripts/example-banner.lua"
+}

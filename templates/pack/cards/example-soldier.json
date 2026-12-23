@@ -1,0 +1,18 @@
+{
+  "id": "__PACK_ID__:example-soldier",
+  "name": "Example Soldier",
+  "title": "Strength-only unit",
+  "quote": "\"No ability, no script.\"",
+  "type": "unit",
+  "rarity": "common",
+  "tags": [
+    "soldier"
+  ],
+  "basePower": 5,
+  "armor": 0,
+  "provision": 5,
+  "row": "melee",
+  "assets": {
+    "portrait": "assets/images/placeholder.svg"
+  }
+}

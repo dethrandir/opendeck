@@ -1,0 +1,23 @@
+{
+  "id": "__PACK_ID__:starter-deck",
+  "name": "Starter Deck",
+  "description": "15 cards from the template. Replace with your own cards.",
+  "leaderCardId": "__PACK_ID__:example-leader",
+  "cardIds": [
+    "__PACK_ID__:example-soldier",
+    "__PACK_ID__:example-soldier",
+    "__PACK_ID__:example-medic",
+    "__PACK_ID__:example-medic",
+    "__PACK_ID__:example-banner",
+    "__PACK_ID__:example-banner",
+    "__PACK_ID__:example-archer",
+    "__PACK_ID__:example-archer",
+    "__PACK_ID__:example-knight",
+    "__PACK_ID__:example-knight",
+    "__PACK_ID__:example-scout",
+    "__PACK_ID__:example-scout",
+    "__PACK_ID__:example-guard",
+    "__PACK_ID__:example-guard",
+    "__PACK_ID__:example-fireball"
+  ]
+}

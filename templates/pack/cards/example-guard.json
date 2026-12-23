@@ -1,0 +1,18 @@
+{
+  "id": "__PACK_ID__:example-guard",
+  "name": "Example Guard",
+  "title": "Strength-only unit",
+  "quote": "\"...\"",
+  "type": "unit",
+  "rarity": "common",
+  "tags": [
+    "soldier"
+  ],
+  "basePower": 4,
+  "armor": 0,
+  "provision": 4,
+  "row": "melee",
+  "assets": {
+    "portrait": "assets/images/placeholder.svg"
+  }
+}

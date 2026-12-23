@@ -1,0 +1,25 @@
+{
+  "id": "__PACK_ID__:example-medic",
+  "name": "Example Medic",
+  "title": "Deploy ability",
+  "quote": "\"Hold still.\"",
+  "type": "unit",
+  "rarity": "common",
+  "tags": [
+    "support"
+  ],
+  "basePower": 3,
+  "armor": 0,
+  "provision": 4,
+  "row": "ranged",
+  "ability": {
+    "trigger": "deploy",
+    "name": "First Aid",
+    "description": "Give an ally unit 3 turns of Vitality.",
+    "targeting": "ally_unit"
+  },
+  "assets": {
+    "portrait": "assets/images/placeholder.svg"
+  },
+  "script": "scripts/example-medic.lua"
+}

@@ -1,0 +1,24 @@
+{
+  "id": "__PACK_ID__:example-leader",
+  "name": "Example Leader",
+  "title": "Pack Leader",
+  "quote": "\"Replace me.\"",
+  "type": "leader",
+  "rarity": "legendary",
+  "tags": [
+    "leader"
+  ],
+  "provisionBonus": 10,
+  "ability": {
+    "trigger": "order",
+    "name": "Spark",
+    "description": "Deal 2 damage to an enemy unit. (1 charge)",
+    "targeting": "enemy_unit",
+    "charges": 1,
+    "zeal": true
+  },
+  "assets": {
+    "portrait": "assets/images/placeholder.svg"
+  },
+  "script": "scripts/example-leader.lua"
+}

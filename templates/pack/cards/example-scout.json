@@ -1,0 +1,18 @@
+{
+  "id": "__PACK_ID__:example-scout",
+  "name": "Example Scout",
+  "title": "Strength-only unit",
+  "quote": "\"...\"",
+  "type": "unit",
+  "rarity": "common",
+  "tags": [
+    "soldier"
+  ],
+  "basePower": 3,
+  "armor": 0,
+  "provision": 3,
+  "row": "ranged",
+  "assets": {
+    "portrait": "assets/images/placeholder.svg"
+  }
+}

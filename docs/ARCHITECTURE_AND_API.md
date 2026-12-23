@@ -6,7 +6,7 @@ opendeck/
 ├── packages/
 │   ├── shared/      # Zod schemas, core TS types, WS/REST protocol contracts
 │   ├── engine/      # Pure Gwent state machine + wasmoon Lua 5.4 + Pack Loader + legalActions
-│   └── sdk/         # TypeScript & Python Bot/LLM client libraries & examples
+│   └── sdk/         # Placeholder for Bot/LLM client libraries (not implemented yet)
 ├── apps/
 │   ├── server/      # Fastify + @fastify/websocket + Drizzle SQLite + Auth + Protected Assets
 │   └── web/         # React 19 + Vite + Tailwind + Framer Motion + Three.js VFX + Howler

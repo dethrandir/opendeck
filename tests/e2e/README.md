@@ -8,7 +8,7 @@ Requirement-driven, opaque-box end-to-end test suite covering all 42 OpenDeck fe
 
 ## Commands
 
-Run from the repository root (`/home/efe/Documents/opendeck`):
+Run from the repository root (the checkout):
 
 - **Typecheck E2E suite**:
   ```bash

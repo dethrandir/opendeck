@@ -1,0 +1,16 @@
+{
+  "id": "__PACK_ID__",
+  "name": "__PACK_NAME__",
+  "version": "0.1.0",
+  "author": "__AUTHOR__",
+  "description": "A new OpenDeck content pack.",
+  "emotes": [
+    {
+      "id": "__PACK_ID__:gg",
+      "name": "GG",
+      "image": "assets/emotes/gg.svg",
+      "text": "GG!",
+      "tone": "friendly"
+    }
+  ]
+}

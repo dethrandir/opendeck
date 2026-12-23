@@ -2,13 +2,27 @@
   "name": "opendeck",
   "version": "0.1.0",
   "private": true,
-  "description": "OpenDeck — Moddable Gwent-inspired strategy card game with JSON + Lua 5.4 content packs and Bot/LLM API",
+  "description": "OpenDeck \u2014 Moddable Gwent-inspired strategy card game with JSON + Lua 5.4 content packs and Bot/LLM API",
+  "license": "MIT",
+  "author": "dethrandir",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dethrandir/opendeck.git"
+  },
+  "homepage": "https://github.com/dethrandir/opendeck#readme",
+  "bugs": {
+    "url": "https://github.com/dethrandir/opendeck/issues"
+  },
   "packageManager": "pnpm@10.32.1",
   "engines": {
     "node": ">=22.0.0"
   },
   "scripts": {
     "dev": "pnpm --filter @opendeck/shared build && pnpm --filter @opendeck/engine build && pnpm --parallel --filter @opendeck/server --filter @opendeck/web dev",
+    "build:libs": "pnpm --silent --filter @opendeck/shared build && pnpm --silent --filter @opendeck/engine build",
+    "pack:new": "node scripts/pack.mjs new",
+    "pack:validate": "pnpm -s build:libs && node scripts/pack.mjs validate",
+    "pack:list": "pnpm -s build:libs && node scripts/pack.mjs list",
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",

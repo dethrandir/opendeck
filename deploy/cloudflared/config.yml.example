@@ -4,17 +4,17 @@
 #
 #   cloudflared tunnel login
 #   cloudflared tunnel create opendeck
-#   cloudflared tunnel route dns opendeck opendeck.stellarchon.com
+#   cloudflared tunnel route dns opendeck opendeck.example.com
 #   cloudflared tunnel --config /etc/cloudflared/config.yml run opendeck
 #
 # With a tunnel the hostname is proxied by Cloudflare (orange cloud) and
-# COOKIE_SECURE=true / APP_ORIGIN=https://opendeck.stellarchon.com still apply.
+# COOKIE_SECURE=true / APP_ORIGIN=https://opendeck.example.com still apply.
 # Do not also run the host nginx TLS server for the same hostname.
 
 tunnel: REPLACE_WITH_TUNNEL_UUID
 credentials-file: /etc/cloudflared/REPLACE_WITH_TUNNEL_UUID.json
 
 ingress:
-  - hostname: opendeck.stellarchon.com
+  - hostname: opendeck.example.com
     service: http://127.0.0.1:8080
   - service: http_status:404

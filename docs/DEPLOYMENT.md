@@ -70,7 +70,7 @@ capabilities dropped. The nginx image is the unprivileged nginx build.
    ```dotenv
    SESSION_SECRET=<unique 32+ character value>
    ADMIN_PASSWORD=<unique 12+ character value>
-   APP_ORIGIN=https://opendeck.stellarchon.com
+   APP_ORIGIN=https://opendeck.example.com
    COOKIE_SECURE=true
    OPENDECK_HTTP_PORT=8080
    ```
@@ -126,13 +126,13 @@ remote caller choose its own rate-limit identity.
 
 ## Cloudflare DNS-only hostname
 
-The documented production hostname is **`opendeck.stellarchon.com`**. Create an
+The documented production hostname is **`opendeck.example.com`**. Create an
 `A` (and optionally `AAAA`) record pointing at the server and set **Proxy
 status to “DNS only” (grey cloud)**. This keeps certificate validation and the
 host nginx listener in direct control. With the proxy enabled, Cloudflare
 terminates TLS itself and the host nginx/certbot setup below does not apply.
 
-Set `APP_ORIGIN=https://opendeck.stellarchon.com` (exact scheme and host, no
+Set `APP_ORIGIN=https://opendeck.example.com` (exact scheme and host, no
 trailing slash) and `COOKIE_SECURE=true`. The CORS allowlist and session cookie
 secure flag are derived from these values.
 
@@ -163,7 +163,7 @@ two-stage pair in `deploy/nginx/`; do not enable the TLS file first.
 
    ```bash
    sudo certbot certonly --webroot -w /var/www/certbot \
-     -d opendeck.stellarchon.com
+     -d opendeck.example.com
    ```
 
 3. Enable the TLS site, which contains only the 443 listener:
@@ -195,12 +195,12 @@ service and point it at the loopback proxy. See
 ```bash
 cloudflared tunnel login
 cloudflared tunnel create opendeck
-cloudflared tunnel route dns opendeck opendeck.stellarchon.com
+cloudflared tunnel route dns opendeck opendeck.example.com
 cloudflared tunnel --config /etc/cloudflared/config.yml run opendeck
 ```
 
 With a tunnel, Cloudflare proxies the hostname (orange cloud). Keep
-`APP_ORIGIN=https://opendeck.stellarchon.com` and `COOKIE_SECURE=true`. Do not
+`APP_ORIGIN=https://opendeck.example.com` and `COOKIE_SECURE=true`. Do not
 run the host nginx TLS server for the same hostname at the same time. Cloudflare
 may drop an idle WebSocket sooner than nginx's one-hour timeout; the web client
 reconnects automatically.

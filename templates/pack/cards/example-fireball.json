@@ -1,0 +1,22 @@
+{
+  "id": "__PACK_ID__:example-fireball",
+  "name": "Example Fireball",
+  "title": "Special card",
+  "quote": "\"Everything burns.\"",
+  "type": "special",
+  "rarity": "epic",
+  "tags": [
+    "spell"
+  ],
+  "provision": 8,
+  "ability": {
+    "trigger": "deploy",
+    "name": "Blaze",
+    "description": "Deal 2 damage to every unit in a chosen enemy row.",
+    "targeting": "enemy_row"
+  },
+  "assets": {
+    "portrait": "assets/images/placeholder.svg"
+  },
+  "script": "scripts/example-fireball.lua"
+}
